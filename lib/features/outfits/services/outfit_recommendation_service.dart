@@ -88,7 +88,9 @@ class OutfitRecommendationService {
     // For a cold season optionally include an owned, clean coat/jacket.
     ClothingItem? layerFor(List<ClothingItem> base) {
       if (season != ClothingSeason.winter &&
-          season != ClothingSeason.autumn) return null;
+          season != ClothingSeason.autumn) {
+        return null;
+      }
       if (outerwear.isEmpty) return null;
       final ranked = [...outerwear]..sort((a, b) {
           final aScore = _score(

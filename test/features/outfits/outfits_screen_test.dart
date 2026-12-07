@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartclothes/core/navigation/main_navigation_screen.dart';
+import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/outfits/presentation/outfits_screen.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/repositories/local_wardrobe_repository.dart';
@@ -13,6 +15,7 @@ void main() {
     LaundryStatus status = LaundryStatus.clean,
     String? name,
     Set<ClothingSeason> seasons = const <ClothingSeason>{},
+    Set<ClothingOccasion> occasions = const <ClothingOccasion>{},
   }) => ClothingItem(
     id: id,
     ownerId: 'demo',
@@ -20,12 +23,16 @@ void main() {
     category: category,
     color: 'siyah',
     seasons: seasons,
+    occasions: occasions,
     laundryStatus: status,
     createdAt: now,
     updatedAt: now,
   );
 
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    AuthService.instance = AuthService();
+  });
 
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(const MaterialApp(
@@ -93,5 +100,73 @@ void main() {
     expect(find.text('1 kombin önerisi'), findsOneWidget);
     expect(find.textContaining('Yaz gömleği'), findsOneWidget);
     expect(find.textContaining('Kış kazağı'), findsNothing);
+  });
+
+  testWidgets('occasion filter removes known incompatible pieces',
+      (tester) async {
+    await repo.saveItem(garment('work-shirt', ClothingCategory.tops,
+        name: 'Ofis gömleği', occasions: {ClothingOccasion.work}));
+    await repo.saveItem(garment('sport-tee', ClothingCategory.tops,
+        name: 'Spor tişört', occasions: {ClothingOccasion.sport}));
+    await repo.saveItem(garment('pants3', ClothingCategory.bottoms, name: 'Pantolon'));
+    await repo.saveItem(garment('shoes3', ClothingCategory.shoes, name: 'Ayakkabı'));
+    await open(tester);
+    expect(find.text('2 kombin önerisi'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('outfits-occasion-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('İş / Okul').last);
+    await tester.pumpAndSettle();
+    expect(find.text('1 kombin önerisi'), findsOneWidget);
+    expect(find.textContaining('Ofis gömleği'), findsOneWidget);
+    expect(find.textContaining('Spor tişört'), findsNothing);
+  });
+
+  testWidgets('explains missing clean shoes explicitly', (tester) async {
+    await repo.saveItem(garment('shirt4', ClothingCategory.tops));
+    await repo.saveItem(garment('pants4', ClothingCategory.bottoms));
+    await open(tester);
+    expect(find.text('Henüz oluşturulmuş bir kombin yok'), findsOneWidget);
+    expect(find.text('En az bir temiz ayakkabı ekle.'), findsOneWidget);
+  });
+
+  testWidgets('demo mode reloads wardrobe updates across tab transitions and PopScope',
+      (tester) async {
+    AuthService.instance.enterDemoMode();
+    await repo.saveItem(garment('demo-shirt', ClothingCategory.tops, name: 'Demo tişört'));
+    await repo.saveItem(garment('demo-pants', ClothingCategory.bottoms, name: 'Demo pantolon'));
+    await repo.saveItem(garment('demo-shoes', ClothingCategory.shoes, name: 'Demo ayakkabı'));
+
+    await tester.pumpWidget(const MaterialApp(home: MainNavigationScreen()));
+    await tester.pumpAndSettle();
+
+    // Open Kombinler tab -> loads 1 suggestion from demo local wardrobe.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Kombinler'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 kombin önerisi'), findsOneWidget);
+
+    // Return to Ana Sayfa via PopScope back action.
+    final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
+    await widgetsAppState.didPopRoute();
+    await tester.pumpAndSettle();
+
+    // Delete shoes in local wardrobe while away from Kombinler.
+    await repo.deleteItem('demo', 'demo-shoes');
+
+    // Re-enter Kombinler tab -> must reload and reflect missing shoes.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('Kombinler'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 kombin önerisi'), findsNothing);
+    expect(find.text('En az bir temiz ayakkabı ekle.'), findsOneWidget);
   });
 }
