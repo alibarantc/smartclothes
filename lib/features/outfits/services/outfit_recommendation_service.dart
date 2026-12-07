@@ -1,3 +1,4 @@
+import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/services/laundry_availability_service.dart';
@@ -20,6 +21,7 @@ class OutfitRecommendationService {
     ClothingSeason? season,
     ClothingOccasion? occasion,
     int limit = defaultLimit,
+    OutfitPersonalization personalization = const OutfitPersonalization(),
   }) {
     if (limit <= 0) return <SuggestedOutfit>[];
 
@@ -56,13 +58,24 @@ class OutfitRecommendationService {
       final ids = garments.map((item) => item.id).toList()..sort();
       final key = ids.join('|');
       if (!usedIds.add(key)) return;
-      final score = _score(garments, season: season, occasion: occasion);
+      final score = _score(
+        garments,
+        season: season,
+        occasion: occasion,
+        personalization: personalization,
+      );
       final reasons = <String>['Dolabındaki temiz kıyafetlerden'];
       if (garments.any((item) => item.isFavorite)) {
         reasons.add('Favori parçan kullanıldı');
       }
       if (_neutralOrMatching(garments)) {
         reasons.add('Uyumlu veya nötr renkler');
+      }
+      if (personalization.styleBonus(garments) > 0) {
+        reasons.add('Tarz tercihlerinle uyumlu');
+      }
+      if (personalization.colorBonus(garments) > 0) {
+        reasons.add('Sevdiğin renkler');
       }
       suggestions.add(SuggestedOutfit(
         id: key,
@@ -78,8 +91,18 @@ class OutfitRecommendationService {
           season != ClothingSeason.autumn) return null;
       if (outerwear.isEmpty) return null;
       final ranked = [...outerwear]..sort((a, b) {
-          final aScore = _score([...base, a], season: season, occasion: occasion);
-          final bScore = _score([...base, b], season: season, occasion: occasion);
+          final aScore = _score(
+            [...base, a],
+            season: season,
+            occasion: occasion,
+            personalization: personalization,
+          );
+          final bScore = _score(
+            [...base, b],
+            season: season,
+            occasion: occasion,
+            personalization: personalization,
+          );
           final compare = bScore.compareTo(aScore);
           return compare == 0 ? a.id.compareTo(b.id) : compare;
         });
@@ -118,6 +141,7 @@ class OutfitRecommendationService {
     List<ClothingItem> items, {
     ClothingSeason? season,
     ClothingOccasion? occasion,
+    required OutfitPersonalization personalization,
   }) {
     var score = 10;
     for (final item in items) {
@@ -126,6 +150,8 @@ class OutfitRecommendationService {
       if (occasion != null && item.occasions.contains(occasion)) score += 3;
     }
     if (_neutralOrMatching(items)) score += 4;
+    score += personalization.styleBonus(items);
+    score += personalization.colorBonus(items);
     return score;
   }
 

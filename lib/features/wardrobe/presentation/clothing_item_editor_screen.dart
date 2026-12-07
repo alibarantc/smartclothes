@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
+import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_labels.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
@@ -50,6 +51,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
   late Set<ClothingOccasion> _occasions;
   late bool _isFavorite;
   late LaundryStatus _laundryStatus;
+  late Set<ClothingStyle> _styles;
   bool _saving = false;
   bool _removePhoto = false;
   PickedWardrobePhoto? _newPhoto;
@@ -68,6 +70,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
     _occasions = {...?old?.occasions};
     _isFavorite = old?.isFavorite ?? false;
     _laundryStatus = old?.laundryStatus ?? LaundryStatus.clean;
+    _styles = {...?old?.styles};
     if (old?.photoPath != null) {
       _existingPhoto = widget.images.read(
         ownerId: widget.ownerId, itemId: old!.id,
@@ -178,6 +181,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
         occasions: _occasions,
         isFavorite: _isFavorite,
         laundryStatus: _laundryStatus,
+        styles: _styles,
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
       );
@@ -328,6 +332,30 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
                         decoration: const InputDecoration(
                           labelText: 'Not (isteğe bağlı)',
                         ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text('Stil etiketleri', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: AppSpacing.xs),
+                      const Text('Kıyafetine uygun tarzları seçebilirsin.'),
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: AppSpacing.xs,
+                        children: ClothingStyle.values.map((style) =>
+                            FilterChip(
+                              key: ValueKey('garment-style-${style.name}'),
+                              label: Text(style.label),
+                              selected: _styles.contains(style),
+                              onSelected: _saving ? null : (selected) {
+                                setState(() {
+                                  if (selected) {
+                                    _styles.add(style);
+                                  } else {
+                                    _styles.remove(style);
+                                  }
+                                });
+                              },
+                            )).toList(),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text('Mevsim', style: theme.textTheme.titleSmall),

@@ -1,3 +1,5 @@
+import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
+
 /// Typed metadata for a single garment owned by one SmartClothes user.
 ///
 /// Photo bytes live in private Firebase Storage or the app's local documents
@@ -31,6 +33,7 @@ class ClothingItem {
     this.photoPath,
     this.isFavorite = false,
     this.laundryStatus = LaundryStatus.clean,
+    this.styles = const <ClothingStyle>{},
   });
 
   final String id;
@@ -45,6 +48,8 @@ class ClothingItem {
   final String? photoPath;
   final bool isFavorite;
   final LaundryStatus laundryStatus;
+  /// Optional user-assigned tags used for style-aware outfit ranking.
+  final Set<ClothingStyle> styles;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -62,6 +67,7 @@ class ClothingItem {
         'photoPath': photoPath,
         'isFavorite': isFavorite,
         'laundryStatus': laundryStatus.name,
+        'styles': styles.map((style) => style.name).toList()..sort(),
         'createdAt': createdAt.millisecondsSinceEpoch,
         'updatedAt': updatedAt.millisecondsSinceEpoch,
       };
@@ -116,6 +122,11 @@ class ClothingItem {
       photoPath: json['photoPath'] is String ? json['photoPath'] as String : null,
       isFavorite: json['isFavorite'] == true,
       laundryStatus: laundryStatus,
+      styles: _parseEnumSet(
+        json['styles'],
+        ClothingStyle.values,
+        (value) => value.name,
+      ),
       createdAt: DateTime.fromMillisecondsSinceEpoch(createdAt.toInt(), isUtc: true),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(updatedAt.toInt(), isUtc: true),
     );
@@ -142,6 +153,7 @@ class ClothingItem {
     String? photoPath,
     bool? isFavorite,
     LaundryStatus? laundryStatus,
+    Set<ClothingStyle>? styles,
     DateTime? updatedAt,
   }) {
     return ClothingItem(
@@ -157,6 +169,7 @@ class ClothingItem {
       photoPath: photoPath ?? this.photoPath,
       isFavorite: isFavorite ?? this.isFavorite,
       laundryStatus: laundryStatus ?? this.laundryStatus,
+      styles: styles ?? this.styles,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

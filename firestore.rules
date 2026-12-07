@@ -18,7 +18,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'category', 'color', 'seasons',
           'occasions', 'brand', 'notes', 'photoPath', 'isFavorite',
-          'laundryStatus', 'createdAt', 'updatedAt'
+          'laundryStatus', 'styles', 'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
         && data.id == itemId
@@ -44,6 +44,10 @@ service cloud.firestore {
             data.photoPath == 'users/' + userId + '/wardrobe/' + itemId + '/photo')
         && data.isFavorite is bool
         && data.laundryStatus in ['clean', 'dirty']
+        && (!data.keys().hasAny(['styles']) ||
+            (data.styles is list && data.styles.hasOnly([
+              'minimal', 'classic', 'streetwear', 'casual', 'sporty', 'elegant'
+            ])))
         && data.createdAt is int && data.createdAt >= 0
         && data.updatedAt is int && data.updatedAt >= data.createdAt;
     }

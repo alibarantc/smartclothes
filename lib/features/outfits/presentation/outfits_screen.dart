@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
+import 'package:smartclothes/features/onboarding/services/preferences_store.dart';
+import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
 import 'package:smartclothes/features/outfits/services/outfit_recommendation_service.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
@@ -16,11 +18,13 @@ class OutfitsScreen extends StatefulWidget {
     this.isActive = true,
     this.ownerId,
     this.repository,
+    this.preferencesStore = const PreferencesStore(),
   });
 
   final bool isActive;
   final String? ownerId;
   final WardrobeRepository? repository;
+  final PreferencesStore preferencesStore;
 
   @override
   State<OutfitsScreen> createState() => _OutfitsScreenState();
@@ -29,6 +33,7 @@ class OutfitsScreen extends StatefulWidget {
 class _OutfitsScreenState extends State<OutfitsScreen> {
   static const _engine = OutfitRecommendationService();
   List<ClothingItem> _wardrobe = <ClothingItem>[];
+  OutfitPersonalization _personalization = const OutfitPersonalization();
   ClothingSeason? _season;
   ClothingOccasion? _occasion;
   bool _loading = false;
@@ -46,7 +51,8 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
     super.didUpdateWidget(oldWidget);
     if ((!oldWidget.isActive && widget.isActive) ||
         oldWidget.ownerId != widget.ownerId ||
-        oldWidget.repository != widget.repository) {
+        oldWidget.repository != widget.repository ||
+        oldWidget.preferencesStore != widget.preferencesStore) {
       if (widget.isActive) _reload();
     }
   }
@@ -68,10 +74,22 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
       final garments = owner == null || repository == null
           ? <ClothingItem>[]
           : await repository.listItems(owner);
+      // Preference data is optional: an unavailable/corrupt local record must
+      // never block access to existing wardrobe recommendations.
+      var personalization = const OutfitPersonalization();
+      if (owner != null) {
+        try {
+          final preferences = await widget.preferencesStore.load(owner);
+          personalization = OutfitPersonalization.fromPreferences(preferences);
+        } catch (_) {
+          // Stay with neutral ranking if preference storage is unavailable.
+        }
+      }
       if (!mounted) return;
       setState(() {
         // Discard any incorrectly attributed records from legacy storage.
         _wardrobe = garments.where((item) => item.ownerId == owner).toList();
+        _personalization = personalization;
         _hasAccount = owner != null;
         _loading = false;
       });
@@ -121,6 +139,7 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
             wardrobe: _wardrobe,
             season: _season,
             occasion: _occasion,
+            personalization: _personalization,
           );
 
     return Scaffold(
@@ -156,6 +175,16 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                       const Text(
                         'Öneriler yalnızca dolabındaki temiz parçalarla hazırlanır. '
                         'Yapay zekâ ve hava durumu bağlantısı henüz kullanılmaz.',
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        _personalization.hasSignals
+                            ? 'Stil tercihlerin ve beğendiğin renkler sıralamaya dahil.'
+                            : 'Kişiselleştirmek için Profil’de stil tercihi veya 5 referans kombin seç.',
+                        key: const ValueKey('personalization-status'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.primary,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (_wardrobe.isNotEmpty) ...[

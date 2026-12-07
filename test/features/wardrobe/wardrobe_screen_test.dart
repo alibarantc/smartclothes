@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/presentation/clothing_item_editor_screen.dart';
 import 'package:smartclothes/features/wardrobe/presentation/wardrobe_screen.dart';
@@ -84,6 +85,30 @@ void main() {
         createdAt: timestamp,
         updatedAt: timestamp,
       );
+
+  testWidgets('garment style tags can be saved from the editor',
+      (tester) async {
+    await render(tester);
+    await tester.tap(find.text('İlk Kıyafetini Ekle'));
+    await tester.pumpAndSettle();
+    final tag = find.byKey(const ValueKey('garment-style-minimal'));
+    await tester.ensureVisible(tag);
+    await tester.pumpAndSettle();
+    await tester.tap(tag);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilterChip>(tag).selected, isTrue);
+
+    await tester.enterText(
+        find.byKey(const ValueKey('garment-name')), 'Beyaz gömlek');
+    await tester.enterText(
+        find.byKey(const ValueKey('garment-color')), 'beyaz');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('save-garment')));
+    await tester.pumpAndSettle();
+    final saved = (await repo.listItems('demo')).single;
+    expect(saved.styles, {ClothingStyle.minimal});
+  });
 
   testWidgets('empty wardrobe can add, edit, and delete a garment',
       (tester) async {
