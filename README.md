@@ -28,7 +28,7 @@
 **SmartClothes**, *"Bugün ne giysem?"* ikilemine son vermek amacıyla geliştirilen yapay zekâ ve kural destekli bir mobil stil asistanıdır. Kullanıcının sahip olduğu gerçek gardırop verilerini, temizlik durumunu, stil profilini ve anlık hava koşullarını harmanlayarak nokta atışı kombinler üretir.
 
 > [!NOTE]
-> **Proje Durumu:** 🟡 Erken Aşama / Tasarım & İskelet Oluşturma Süreci. Belirtilen fonksiyonlar ürün gereksinimlerini ve mimari planları temsil eder.
+> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi ve kural tabanlı kişiselleştirilmiş kombin önerileri çalışır durumda. Hava durumu entegrasyonu ve Stil Kutusu henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
 
 ### 💡 Neden SmartClothes?
 - **Gerçekçi Öneriler:** İnternetten rastgele kıyafetler değil, **sadece dolabınızdaki temiz parçalarla** oluşturulan kombinler.
@@ -158,11 +158,14 @@ erDiagram
 ## 🗺️ Yol Haritası
 
 - [x] **Aşama 1:** Ürün gereksinim dokümanı ve kapsam belirleme
-- [ ] **Aşama 2:** Flutter proje iskeletinin, tema ve temel navigasyonun kurulması
-- [ ] **Aşama 3:** Firebase Authentication ve Firestore veri tabanı entegrasyonu
-- [ ] **Aşama 4:** 40 kombinlik stil onboarding modülü
-- [ ] **Aşama 5:** Dijital gardırop, fotoğraf yükleme ve Temiz/Kirli sepeti
-- [ ] **Aşama 6:** Konum servisleri, hava durumu API ve kural tabanlı kombin motoru
+- [x] **Aşama 2:** Flutter proje iskeletinin, tema ve temel navigasyonun kurulması
+- [x] **Aşama 3:** Firebase Authentication ve Firestore veri tabanı entegrasyonu
+- [x] **Aşama 4:** 40 kombinlik stil onboarding modülü ve stil profili
+- [x] **Aşama 5:** Dijital gardırop, fotoğraf yükleme ve Temiz/Kirli takibi
+- [ ] **Aşama 6:** Konum servisleri, hava durumu API ve kural tabanlı kombin motoru *(devam ediyor)*
+  - [x] Temiz kıyafetlerden kural tabanlı kombin önerisi ([docs](docs/outfit-recommendations.md))
+  - [x] Stil profiline göre kişiselleştirilmiş sıralama ([docs](docs/outfit-personalization.md))
+  - [ ] Konum servisleri ve hava durumu API entegrasyonu
 - [ ] **Aşama 7:** Stil Kutusu & Akıllı eksik parça öneri modülü
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
 
@@ -170,7 +173,7 @@ erDiagram
 
 ## 🚀 Başlarken (Geliştirici Kurulumu)
 
-Uygulama kodları eklenmeye başladığında projeyi yerel ortamda çalıştırmak için:
+Projeyi yerel ortamda çalıştırmak için:
 
 ### Gereksinimler
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) (>= 3.0.0)
@@ -185,7 +188,7 @@ git clone https://github.com/alibarantc/smartclothes.git
 # 2. Proje dizinine girin
 cd smartclothes
 
-# 3. Bağımlılıkları yükleyin (kod tabanı eklendiğinde)
+# 3. Bağımlılıkları yükleyin
 flutter pub get
 
 # 4. (İsteğe bağlı) Firebase kurulumunu tamamlayın
