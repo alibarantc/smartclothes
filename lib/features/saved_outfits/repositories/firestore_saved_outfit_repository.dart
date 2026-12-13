@@ -140,6 +140,11 @@ class FirestoreSavedOutfitRepository implements SavedOutfitRepository {
       final currentSnapshot = await transaction.get(outfitRef);
       final current = _parse(currentSnapshot, ownerId);
       if (current == null) return SavedOutfitNotFoundException(outfit.id);
+      // Optimistic concurrency: only an update based on the stored revision
+      // is applied; the transaction re-runs if the document changes.
+      if (current.revision != outfit.revision) {
+        return SavedOutfitConflictException(current);
+      }
       final updated = SavedOutfit(
         id: current.id,
         ownerId: current.ownerId,
@@ -154,6 +159,7 @@ class FirestoreSavedOutfitRepository implements SavedOutfitRepository {
         notes: outfit.notes,
         occasion: outfit.occasion,
         season: outfit.season,
+        revision: current.revision + 1,
       );
       if (current.fingerprint != updated.fingerprint) {
         final newKeyRef = _key(ownerId, updated.fingerprint);
@@ -171,6 +177,7 @@ class FirestoreSavedOutfitRepository implements SavedOutfitRepository {
 
     if (result is SavedOutfit) return result;
     if (result is SavedOutfitNotFoundException) throw result;
+    if (result is SavedOutfitConflictException) throw result;
     final existing = await getOutfit(ownerId, result as String);
     if (existing != null) throw DuplicateOutfitException(existing);
     throw StateError('Kombin kaydı tutarsız; lütfen tekrar dene.');
@@ -205,10 +212,12 @@ class FirestoreSavedOutfitRepository implements SavedOutfitRepository {
       final updated = current.copyWith(
         isFavorite: isFavorite,
         updatedAt: now.isBefore(current.createdAt) ? current.createdAt : now,
+        revision: current.revision + 1,
       );
       transaction.update(outfitRef, {
         'isFavorite': updated.isFavorite,
         'updatedAt': updated.updatedAt.millisecondsSinceEpoch,
+        'revision': updated.revision,
       });
       return updated;
     });

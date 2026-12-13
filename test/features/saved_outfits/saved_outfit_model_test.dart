@@ -96,6 +96,19 @@ void main() {
       expect(withNotes.copyWith(isFavorite: true).notes, 'Not');
     });
 
+    test('records without revision (before #16) read as revision 0', () {
+      final json = savedOutfit('o1', ['top1', 'shoe1']).toJson()
+        ..remove('revision');
+      expect(SavedOutfit.fromJson(json).revision, 0);
+      final withRevision =
+          savedOutfit('o1', ['top1', 'shoe1']).copyWith(revision: 3).toJson();
+      expect(SavedOutfit.fromJson(withRevision).revision, 3);
+      expect(() => SavedOutfit.fromJson({...withRevision, 'revision': -1}),
+          throwsFormatException);
+      expect(() => SavedOutfit.fromJson({...withRevision, 'revision': 'x'}),
+          throwsFormatException);
+    });
+
     test('malformed records throw FormatException', () {
       final valid = savedOutfit('o1', ['top1', 'shoe1']).toJson();
       expect(() => SavedOutfit.fromJson({...valid}..remove('name')),

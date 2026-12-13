@@ -14,6 +14,21 @@ class DuplicateOutfitException implements Exception {
   String toString() => 'DuplicateOutfitException(${existing.id})';
 }
 
+/// The outfit changed since the caller read it (another device or tab).
+class SavedOutfitConflictException implements Exception {
+  const SavedOutfitConflictException(this.current);
+
+  /// The newest stored version.
+  final SavedOutfit current;
+
+  String get message => 'Bu kombin başka bir yerde değiştirildi. Güncel '
+      'hali yüklendi; değişikliğini tekrar uygula.';
+
+  @override
+  String toString() => 'SavedOutfitConflictException(${current.id}, '
+      'revision ${current.revision})';
+}
+
 class SavedOutfitNotFoundException implements Exception {
   const SavedOutfitNotFoundException(this.outfitId);
 
@@ -54,8 +69,11 @@ abstract class SavedOutfitRepository {
   /// Newest first.
   Future<List<SavedOutfit>> listOutfits(String ownerId);
 
-  /// Throws [SavedOutfitNotFoundException], [DuplicateOutfitException] or
+  /// [outfit] must carry the revision it was read with. Throws
+  /// [SavedOutfitConflictException] when the stored revision is newer,
+  /// [SavedOutfitNotFoundException], [DuplicateOutfitException] or
   /// [ForeignGarmentException] (only when the garment list changed).
+  /// The stored revision is incremented.
   Future<SavedOutfit> updateOutfit(SavedOutfit outfit);
 
   /// Deletes the outfit record only. Garments and photos are untouched.

@@ -274,16 +274,36 @@ describe('updating saved outfits', () => {
     await seedAliceOutfit();
     await assertSucceeds(updateDoc(outfitRef(alice(), 'alice', 'o1'), {
       name: 'Yeni ad', notes: 'Not', isFavorite: true, updatedAt: now + 10,
+      revision: 1,
     }));
+  });
+
+  test('an update from an outdated copy is rejected (revision)', async () => {
+    await seedAliceOutfit();
+    const ref = outfitRef(alice(), 'alice', 'o1');
+    // Device B favourites first: revision 0 -> 1.
+    await assertSucceeds(updateDoc(ref, { isFavorite: true, updatedAt: now + 1, revision: 1 }));
+    // Device A still holds revision 0 and renames: denied.
+    await assertFails(updateDoc(ref, { name: 'Eski kopya', updatedAt: now + 2, revision: 1 }));
+    // Missing revision bump or skipping ahead is denied too.
+    await assertFails(updateDoc(ref, { name: 'Sürüm yok', updatedAt: now + 3 }));
+    await assertFails(updateDoc(ref, { name: 'Atlama', updatedAt: now + 3, revision: 3 }));
+    // Based on the latest revision: allowed.
+    await assertSucceeds(updateDoc(ref, { name: 'Güncel', updatedAt: now + 4, revision: 2 }));
+  });
+
+  test('a new outfit must start at revision 0', async () => {
+    await assertFails(createWithKey(alice(), 'alice', outfit('alice', 'r1', BASE, { revision: 5 })));
+    await assertSucceeds(createWithKey(alice(), 'alice', outfit('alice', 'r2', BASE, { revision: 0 })));
   });
 
   test('ownerId, id, source and createdAt cannot change', async () => {
     await seedAliceOutfit();
     const ref = outfitRef(alice(), 'alice', 'o1');
-    await assertFails(updateDoc(ref, { ownerId: 'bob' }));
-    await assertFails(updateDoc(ref, { id: 'other' }));
-    await assertFails(updateDoc(ref, { source: 'recommended' }));
-    await assertFails(updateDoc(ref, { createdAt: now - 5 }));
+    await assertFails(updateDoc(ref, { ownerId: 'bob', revision: 1 }));
+    await assertFails(updateDoc(ref, { id: 'other', revision: 1 }));
+    await assertFails(updateDoc(ref, { source: 'recommended', revision: 1 }));
+    await assertFails(updateDoc(ref, { createdAt: now - 5, revision: 1 }));
   });
 
   test('favouriting still works after a garment was deleted', async () => {
@@ -292,7 +312,7 @@ describe('updating saved outfits', () => {
       await deleteDoc(doc(context.firestore(), 'users/alice/wardrobeItems/top1'));
     });
     await assertSucceeds(updateDoc(outfitRef(alice(), 'alice', 'o1'), {
-      isFavorite: true, updatedAt: now + 1,
+      isFavorite: true, updatedAt: now + 1, revision: 1,
     }));
   });
 
@@ -300,7 +320,7 @@ describe('updating saved outfits', () => {
     const before = await seedAliceOutfit();
     const db = alice();
     const ids = ['top2', 'bottom1', 'shoe1'];
-    const next = outfit('alice', 'o1', ids, { updatedAt: now + 5 });
+    const next = outfit('alice', 'o1', ids, { updatedAt: now + 5, revision: 1 });
 
     // Without moving the key: denied.
     await assertFails(setDoc(outfitRef(db, 'alice', 'o1'), next));
@@ -313,7 +333,7 @@ describe('updating saved outfits', () => {
     await assertSucceeds(batch.commit());
 
     // A foreign garment is still rejected on edit.
-    const foreign = outfit('alice', 'o1', ['bobtop', 'bottom1', 'shoe1'], { updatedAt: now + 6 });
+    const foreign = outfit('alice', 'o1', ['bobtop', 'bottom1', 'shoe1'], { updatedAt: now + 6, revision: 2 });
     const bad = writeBatch(db);
     bad.set(outfitRef(db, 'alice', 'o1'), foreign);
     bad.delete(keyRef(db, 'alice', next.fingerprint));
@@ -321,12 +341,40 @@ describe('updating saved outfits', () => {
     await assertFails(bad.commit());
   });
 
+  test('changing garments must remove the old key in the same write', async () => {
+    const before = await seedAliceOutfit();
+    const db = alice();
+    const next = outfit('alice', 'o1', ['top2', 'bottom1', 'shoe1'], { updatedAt: now + 5, revision: 1 });
+    const batch = writeBatch(db);
+    batch.set(outfitRef(db, 'alice', 'o1'), next);
+    batch.set(keyRef(db, 'alice', next.fingerprint), { outfitId: 'o1' });
+    // Old key left behind: denied.
+    await assertFails(batch.commit());
+    let oldKey;
+    await env.withSecurityRulesDisabled(async (context) => {
+      oldKey = await getDoc(keyRef(context.firestore(), 'alice', before.fingerprint));
+    });
+    if (!oldKey.exists()) throw new Error('old key should still exist after a rejected write');
+  });
+
+  test('an 8-piece edit with a key move fits the access budget', async () => {
+    const before = await seedAliceOutfit('big', ['top1', 'bottom1', 'shoe1', 'coat1', 'acc1', 'acc2', 'acc3']);
+    const db = alice();
+    const eight = ['top1', 'bottom1', 'shoe1', 'coat1', 'acc1', 'acc2', 'acc3', 'acc4'];
+    const next = outfit('alice', 'big', eight, { updatedAt: now + 5, revision: 1 });
+    const batch = writeBatch(db);
+    batch.set(outfitRef(db, 'alice', 'big'), next);
+    batch.delete(keyRef(db, 'alice', before.fingerprint));
+    batch.set(keyRef(db, 'alice', next.fingerprint), { outfitId: 'big' });
+    await assertSucceeds(batch.commit());
+  });
+
   test('editing into an existing outfit\'s garments is a duplicate', async () => {
     await seedAliceOutfit('o1', BASE);
     const second = await seedAliceOutfit('o2', ['dress1', 'shoe1']);
     const db = alice();
     const batch = writeBatch(db);
-    batch.set(outfitRef(db, 'alice', 'o2'), outfit('alice', 'o2', BASE, { updatedAt: now + 1 }));
+    batch.set(outfitRef(db, 'alice', 'o2'), outfit('alice', 'o2', BASE, { updatedAt: now + 1, revision: 1 }));
     batch.delete(keyRef(db, 'alice', second.fingerprint));
     batch.set(keyRef(db, 'alice', fingerprintOf(BASE)), { outfitId: 'o2' });
     await assertFails(batch.commit());
@@ -337,6 +385,11 @@ describe('deleting saved outfits', () => {
   test('a key cannot be removed while its outfit uses it', async () => {
     const data = await seedAliceOutfit();
     await assertFails(deleteDoc(keyRef(alice(), 'alice', data.fingerprint)));
+  });
+
+  test('an outfit cannot be deleted without its key', async () => {
+    await seedAliceOutfit();
+    await assertFails(deleteDoc(outfitRef(alice(), 'alice', 'o1')));
   });
 
   test('the owner deletes outfit and key together; garments remain', async () => {

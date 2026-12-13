@@ -17,6 +17,7 @@ Kullanıcılar önerilen kombinleri kaydedebilir, favorilere ekleyebilir ve kend
 | `source` | `manual` / `recommended` | Oluşturulduktan sonra değişmez |
 | `notes` | `String?` | Kırpılır; boşsa `null`; en fazla **500** karakter |
 | `occasion`, `season` | enum? | Önerinin filtreleri kayda geçer |
+| `revision` | `int` | Her kayıtlı değişiklikte 1 artar; eski kayıtlarda yoksa 0 sayılır |
 | `createdAt`, `updatedAt` | UTC | `updatedAt ≥ createdAt` |
 
 - Model değişmezdir (`@immutable`) ve `copyWith` destekler. `notes`, `occasion` ve `season` için `clear…` bayrakları vardır.
@@ -69,6 +70,10 @@ OutfitComposition                    manuel kombin kuralları
 - **Arayüz:** Aynı parmak izi için süren kayıt varsa ikinci dokunuş aynı işlemi bekler; birden fazla hızlı dokunuş tek kayıt oluşturur.
 - Düzenlemede parçalar değişirse, başka bir kombinle çakışma tekrar kontrol edilir ve anahtar dokümanı taşınır.
 
+### Eşzamanlı düzenleme (revision)
+
+Her güncelleme, okunduğu `revision` değerine dayanır. Depo, kayıtlı sürüm farklıysa `SavedOutfitConflictException` döner; kurallar da yalnızca `revision == eski + 1` olan güncellemelere izin verir. Böylece başka bir cihazda (veya sekmede) açık kalmış eski bir kopya, daha yeni bir değişikliği (ör. favori) sessizce ezemez. Arayüz güncel hali yükler ve kullanıcıdan değişikliği tekrar uygulamasını ister.
+
 ## 6. Manuel kombin kuralları
 
 `CreateOutfitScreen` (oluşturma ve düzenleme):
@@ -106,6 +111,8 @@ OutfitComposition                    manuel kombin kuralları
 - `ownerId`, `id`, `source`, `createdAt` güncellemede değişemez.
 - Oluşturmada ve parça listesi değiştiğinde her parça `users/{uid}/wardrobeItems/{id}` altında var olmalıdır (başka kullanıcının kıyafeti kaydedilemez).
 - Kombin, kendi parmak izi anahtarıyla birlikte yazılmalıdır (`getAfter`); anahtar başka kombine taşınamaz, kullanılırken silinemez.
+- Kombin silinirken anahtarı da aynı yazımda silinmelidir; parça listesi değişirken eski anahtar aynı yazımda kaldırılmalıdır (`existsAfter`). Böylece sahipsiz anahtar kalmaz.
+- Oluşturma `revision = 0`, her güncelleme `revision = eski + 1` olmalıdır.
 - Başka kullanıcının kayıtları okunamaz, değiştirilemez, silinemez. `wardrobeItems` kuralları değişmedi.
 
 Canlıya almak için: `firebase deploy --only firestore:rules,firestore:indexes`.

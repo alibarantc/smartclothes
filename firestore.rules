@@ -144,7 +144,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'clothingItemIds', 'fingerprint',
           'isFavorite', 'source', 'notes', 'occasion', 'season',
-          'createdAt', 'updatedAt'
+          'revision', 'createdAt', 'updatedAt'
         ])
         && data.id == outfitId
         && data.ownerId == userId
@@ -165,8 +165,15 @@ service cloud.firestore {
             data.occasion in ['everyday', 'work', 'formal', 'sport', 'travel'])
         && (!data.keys().hasAny(['season']) || data.season == null ||
             data.season in ['spring', 'summer', 'autumn', 'winter'])
+        && (!data.keys().hasAny(['revision']) ||
+            (data.revision is int && data.revision >= 0))
         && data.createdAt is int && data.createdAt >= 0
         && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    // Revision of a stored outfit; records from before Commit #16 have none.
+    function outfitRevision(data) {
+      return data.get('revision', 0);
     }
 
     // The outfit's key document (after this write) points at this outfit.
@@ -180,11 +187,19 @@ service cloud.firestore {
 
       allow create: if isOwner(userId)
         && validSavedOutfit(userId, outfitId)
+        && outfitRevision(request.resource.data) == 0
         && ownsAllGarments(userId, request.resource.data.clothingItemIds)
         && keyClaimedBy(userId, outfitId);
 
+      // Optimistic concurrency: every update is based on the stored
+      // revision and increments it by exactly one, so a write prepared from
+      // an outdated copy is rejected instead of overwriting newer changes.
+      // When the garments change, the old key must be removed in the same
+      // write (8 exists + 1 getAfter + 1 existsAfter = 10 calls, the limit).
       allow update: if isOwner(userId)
         && validSavedOutfit(userId, outfitId)
+        && outfitRevision(request.resource.data)
+             == outfitRevision(resource.data) + 1
         // ownerId, id, source and creation date never change.
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.id == resource.data.id
@@ -193,10 +208,15 @@ service cloud.firestore {
         && (request.resource.data.clothingItemIds.toSet()
               == resource.data.clothingItemIds.toSet()
             || (ownsAllGarments(userId, request.resource.data.clothingItemIds)
-                && keyClaimedBy(userId, outfitId)));
+                && keyClaimedBy(userId, outfitId)
+                && !existsAfter(keyPath(userId, resource.data.fingerprint))));
 
-      // Deleting an outfit never touches garments or photos.
-      allow delete: if isOwner(userId);
+      // The outfit and its key are removed together (atomically), so no
+      // orphaned key can block saving these garments again. Deleting an
+      // outfit never touches garments or photos.
+      allow delete: if isOwner(userId)
+        && (!resource.data.keys().hasAny(['fingerprint'])
+            || !existsAfter(keyPath(userId, resource.data.fingerprint)));
     }
 
     match /users/{userId}/savedOutfitKeys/{keyId} {

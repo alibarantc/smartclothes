@@ -114,6 +114,9 @@ class LocalSavedOutfitRepository implements SavedOutfitRepository {
       final index = outfits.indexWhere((entry) => entry.id == outfit.id);
       if (index < 0) throw SavedOutfitNotFoundException(outfit.id);
       final previous = outfits[index];
+      if (previous.revision != outfit.revision) {
+        throw SavedOutfitConflictException(previous);
+      }
       if (previous.fingerprint != outfit.fingerprint) {
         for (final other in outfits) {
           if (other.id != outfit.id &&
@@ -138,6 +141,7 @@ class LocalSavedOutfitRepository implements SavedOutfitRepository {
         notes: outfit.notes,
         occasion: outfit.occasion,
         season: outfit.season,
+        revision: previous.revision + 1,
       );
       outfits[index] = updated;
       await _write(outfit.ownerId, outfits);
@@ -171,6 +175,7 @@ class LocalSavedOutfitRepository implements SavedOutfitRepository {
       final updated = current.copyWith(
         isFavorite: isFavorite,
         updatedAt: now.isBefore(current.createdAt) ? current.createdAt : now,
+        revision: current.revision + 1,
       );
       outfits[index] = updated;
       await _write(ownerId, outfits);

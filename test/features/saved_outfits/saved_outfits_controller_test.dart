@@ -168,6 +168,25 @@ void main() {
     expect(controller.outfits, hasLength(1));
   });
 
+  test('a conflicting update shows the newest version', () async {
+    final controller = build();
+    await controller.initialize('demo');
+    final outfit =
+        await controller.saveOutfit(clothingItemIds: base, name: 'A');
+    // Another device favourites it directly in storage.
+    await repository.inner.setFavorite('demo', outfit.id, isFavorite: true);
+    await expectLater(
+      controller.updateOutfit(outfit.copyWith(name: 'B')),
+      throwsA(isA<SavedOutfitConflictException>()),
+    );
+    expect(controller.byId(outfit.id)!.isFavorite, isTrue);
+    expect(controller.byId(outfit.id)!.name, 'A');
+    expect(
+        savedOutfitErrorMessage(
+            SavedOutfitConflictException(controller.byId(outfit.id)!)),
+        contains('başka bir yerde'));
+  });
+
   test('switching accounts resets state and ignores stale results', () async {
     final controller = build();
     await controller.initialize('demo');

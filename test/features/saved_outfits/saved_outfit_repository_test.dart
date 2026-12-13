@@ -257,15 +257,44 @@ void runContract(
           name: 'Eksik parçalı',
           updatedAt: testNow.add(const Duration(minutes: 1))));
       expect(renamed.name, 'Eksik parçalı');
-      await repository.setFavorite('u1', 'o1', isFavorite: true);
+      final favourite =
+          await repository.setFavorite('u1', 'o1', isFavorite: true);
       // Changing garments while keeping the missing one is rejected.
       await expectLater(
-        repository.updateOutfit(renamed.copyWith(
+        repository.updateOutfit(favourite.copyWith(
           clothingItemIds: ['top1', 'bottom1', 'shoe1', 'coat1'],
           updatedAt: testNow.add(const Duration(minutes: 2)),
         )),
         throwsA(isA<ForeignGarmentException>()),
       );
+    });
+
+    test('an update from an outdated copy is rejected (revision)', () async {
+      final created =
+          await repository.createOutfit(savedOutfit('o1', base, owner: 'u1'));
+      expect(created.revision, 0);
+      // "Device B" favourites the outfit: revision 0 -> 1.
+      final onDeviceB =
+          await repository.setFavorite('u1', 'o1', isFavorite: true);
+      expect(onDeviceB.revision, 1);
+      // "Device A" still holds revision 0 and renames it.
+      await expectLater(
+        repository.updateOutfit(created.copyWith(
+            name: 'Eski kopya',
+            updatedAt: testNow.add(const Duration(minutes: 1)))),
+        throwsA(isA<SavedOutfitConflictException>()
+            .having((e) => e.current.isFavorite, 'current favourite', isTrue)
+            .having((e) => e.current.revision, 'current revision', 1)),
+      );
+      final stored = (await repository.getOutfit('u1', 'o1'))!;
+      expect(stored.name, 'Kombin');
+      expect(stored.isFavorite, isTrue);
+
+      // Re-applying on the latest copy works and bumps the revision.
+      final renamed = await repository.updateOutfit(stored.copyWith(
+          name: 'Güncel', updatedAt: testNow.add(const Duration(minutes: 2))));
+      expect(renamed.revision, 2);
+      expect(renamed.isFavorite, isTrue);
     });
 
     test('updating a missing outfit fails clearly', () async {

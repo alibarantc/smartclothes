@@ -49,6 +49,7 @@ class SavedOutfit {
     this.notes,
     this.occasion,
     this.season,
+    this.revision = 0,
   });
 
   /// Normalises and validates input: trims text, drops duplicate IDs while
@@ -65,6 +66,7 @@ class SavedOutfit {
     String? notes,
     ClothingOccasion? occasion,
     ClothingSeason? season,
+    int revision = 0,
   }) {
     final trimmedName = name.trim();
     final trimmedNotes = notes?.trim();
@@ -80,6 +82,7 @@ class SavedOutfit {
       notes: trimmedNotes == null || trimmedNotes.isEmpty ? null : trimmedNotes,
       occasion: occasion,
       season: season,
+      revision: revision,
     );
     outfit.validate();
     return outfit;
@@ -98,6 +101,11 @@ class SavedOutfit {
   final String? notes;
   final ClothingOccasion? occasion;
   final ClothingSeason? season;
+
+  /// Incremented by every stored change. An update must be based on the
+  /// latest revision, so an outdated copy (e.g. on another device) can never
+  /// silently overwrite newer changes.
+  final int revision;
 
   /// Order-independent identity of the garment set, used to block
   /// duplicates: the sorted IDs joined with `.`.
@@ -149,6 +157,9 @@ class SavedOutfit {
         throw const SavedOutfitValidationException('Geçersiz kıyafet kimliği.');
       }
     }
+    if (revision < 0) {
+      throw const SavedOutfitValidationException('Geçersiz sürüm bilgisi.');
+    }
     if (updatedAt.isBefore(createdAt)) {
       throw const SavedOutfitValidationException('Geçersiz tarih bilgisi.');
     }
@@ -167,6 +178,7 @@ class SavedOutfit {
     bool clearOccasion = false,
     ClothingSeason? season,
     bool clearSeason = false,
+    int? revision,
   }) {
     return SavedOutfit(
       id: id,
@@ -180,6 +192,7 @@ class SavedOutfit {
       notes: clearNotes ? null : notes ?? this.notes,
       occasion: clearOccasion ? null : occasion ?? this.occasion,
       season: clearSeason ? null : season ?? this.season,
+      revision: revision ?? this.revision,
     );
   }
 
@@ -194,6 +207,7 @@ class SavedOutfit {
         'notes': notes,
         'occasion': occasion?.name,
         'season': season?.name,
+        'revision': revision,
         'createdAt': createdAt.millisecondsSinceEpoch,
         'updatedAt': updatedAt.millisecondsSinceEpoch,
       };
@@ -224,6 +238,10 @@ class SavedOutfit {
     }
     final notes = json['notes'];
     final isFavorite = json['isFavorite'];
+    final rawRevision = json['revision'];
+    if (rawRevision != null && (rawRevision is! int || rawRevision < 0)) {
+      throw const FormatException('Geçersiz kombin sürümü');
+    }
     try {
       return SavedOutfit(
         id: id,
@@ -238,6 +256,8 @@ class SavedOutfit {
         notes: notes is String ? notes : null,
         occasion: enumByName(ClothingOccasion.values, json['occasion']),
         season: enumByName(ClothingSeason.values, json['season']),
+        // Records written before Commit #16 have no revision: treat as 0.
+        revision: rawRevision is int ? rawRevision : 0,
       );
     } on SavedOutfitValidationException catch (error) {
       throw FormatException(error.message);
@@ -257,7 +277,8 @@ class SavedOutfit {
       other.updatedAt == updatedAt &&
       other.notes == notes &&
       other.occasion == occasion &&
-      other.season == season;
+      other.season == season &&
+      other.revision == revision;
 
   @override
   int get hashCode => Object.hash(
@@ -272,5 +293,6 @@ class SavedOutfit {
         notes,
         occasion,
         season,
+        revision,
       );
 }

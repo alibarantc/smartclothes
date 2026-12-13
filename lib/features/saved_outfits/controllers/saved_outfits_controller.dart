@@ -23,6 +23,7 @@ String savedOutfitErrorMessage(Object error) {
   if (error is DuplicateOutfitException) return error.message;
   if (error is ForeignGarmentException) return error.message;
   if (error is SavedOutfitNotFoundException) return error.message;
+  if (error is SavedOutfitConflictException) return error.message;
   if (error is SavedOutfitValidationException) return error.message;
   return 'İşlem tamamlanamadı. Bağlantını kontrol edip tekrar dene.';
 }
@@ -361,10 +362,16 @@ class SavedOutfitsController extends ChangeNotifier {
       throw StateError('Kombin bu hesaba ait değil.');
     }
     final generation = _generation;
-    final updated = await repository
-        .updateOutfit(outfit.copyWith(updatedAt: _clock().toUtc()));
-    if (generation == _generation) _replace(updated);
-    return updated;
+    try {
+      final updated = await repository
+          .updateOutfit(outfit.copyWith(updatedAt: _clock().toUtc()));
+      if (generation == _generation) _replace(updated);
+      return updated;
+    } on SavedOutfitConflictException catch (conflict) {
+      // Show the newest version so the user can re-apply their change.
+      if (generation == _generation) _replace(conflict.current);
+      rethrow;
+    }
   }
 
   /// Removes the saved outfit only; garments and photos stay untouched.
