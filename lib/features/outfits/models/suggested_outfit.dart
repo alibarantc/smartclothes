@@ -1,3 +1,4 @@
+import 'package:smartclothes/features/outfits/services/weather_scoring_service.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 
 /// One ephemeral suggestion made entirely of garments owned by the user.
@@ -8,6 +9,8 @@ class SuggestedOutfit {
     required this.items,
     required this.score,
     required this.reasons,
+    this.weatherScore = 0,
+    this.weatherSignals = const <WeatherSignal>{},
   });
 
   /// Stable combination key of the original wardrobe garment ids.
@@ -15,4 +18,13 @@ class SuggestedOutfit {
   final List<ClothingItem> items;
   final int score;
   final List<String> reasons;
+
+  /// Weather part of [score]; 0 when no weather data was used.
+  final int weatherScore;
+
+  /// Weather facts behind the weather reasons in [reasons].
+  final Set<WeatherSignal> weatherSignals;
+
+  /// The best available pieces still do not suit today's weather.
+  bool get isWeatherCompromise => weatherScore < 0;
 }

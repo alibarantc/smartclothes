@@ -1,16 +1,21 @@
 import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
+import 'package:smartclothes/features/outfits/services/weather_scoring_service.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/services/laundry_availability_service.dart';
+import 'package:smartclothes/features/weather/models/weather_context.dart';
 
 /// Offline, explainable recommendations built only from actual clean garments.
 ///
-/// There is no AI, web shopping data, weather provider or external image source.
+/// There is no AI, web shopping data or external image source. Weather is an
+/// optional, already-fetched [WeatherContext]: without it the results and
+/// their order are exactly those of the #13 engine.
 /// Recompute on each request rather than caching potentially dirty garments.
 class OutfitRecommendationService {
   const OutfitRecommendationService();
 
   static const _laundry = LaundryAvailabilityService();
+  static const _weatherScoring = WeatherScoringService();
 
   /// Maximum number of results for an on-device preview.
   static const int defaultLimit = 5;
@@ -22,6 +27,7 @@ class OutfitRecommendationService {
     ClothingOccasion? occasion,
     int limit = defaultLimit,
     OutfitPersonalization personalization = const OutfitPersonalization(),
+    WeatherContext? weather,
   }) {
     if (limit <= 0) return <SuggestedOutfit>[];
 
@@ -58,11 +64,15 @@ class OutfitRecommendationService {
       final ids = garments.map((item) => item.id).toList()..sort();
       final key = ids.join('|');
       if (!usedIds.add(key)) return;
+      final weatherScore = weather == null
+          ? WeatherScore.neutral
+          : _weatherScoring.score(garments, weather);
       final score = _score(
         garments,
         season: season,
         occasion: occasion,
         personalization: personalization,
+        weather: weather,
       );
       final reasons = <String>['Dolabındaki temiz kıyafetlerden'];
       if (garments.any((item) => item.isFavorite)) {
@@ -77,38 +87,48 @@ class OutfitRecommendationService {
       if (personalization.colorBonus(garments) > 0) {
         reasons.add('Sevdiğin renkler');
       }
+      // Weather reasons only for signals the scoring actually found.
+      for (final signal in WeatherSignal.values) {
+        if (weatherScore.signals.contains(signal)) reasons.add(signal.reason);
+      }
       suggestions.add(SuggestedOutfit(
         id: key,
         items: List<ClothingItem>.unmodifiable(garments),
         score: score,
         reasons: List<String>.unmodifiable(reasons),
+        weatherScore: weatherScore.points,
+        weatherSignals: weatherScore.signals,
       ));
     }
 
-    // For a cold season optionally include an owned, clean coat/jacket.
+    // For a cold season filter, or weather that calls for a layer (cold,
+    // rain, snow, strong wind), optionally include an owned, clean coat or
+    // jacket. Only garments that passed the filters above are candidates.
+    final weatherWantsLayer =
+        weather != null && _weatherScoring.needsOuterwear(weather);
     ClothingItem? layerFor(List<ClothingItem> base) {
-      if (season != ClothingSeason.winter &&
-          season != ClothingSeason.autumn) {
-        return null;
-      }
+      final seasonalLayer = season == ClothingSeason.winter ||
+          season == ClothingSeason.autumn;
+      if (!seasonalLayer && !weatherWantsLayer) return null;
       if (outerwear.isEmpty) return null;
+      int scoreWith(List<ClothingItem> garments) => _score(
+            garments,
+            season: season,
+            occasion: occasion,
+            personalization: personalization,
+            weather: weather,
+          );
       final ranked = [...outerwear]..sort((a, b) {
-          final aScore = _score(
-            [...base, a],
-            season: season,
-            occasion: occasion,
-            personalization: personalization,
-          );
-          final bScore = _score(
-            [...base, b],
-            season: season,
-            occasion: occasion,
-            personalization: personalization,
-          );
-          final compare = bScore.compareTo(aScore);
+          final compare =
+              scoreWith([...base, b]).compareTo(scoreWith([...base, a]));
           return compare == 0 ? a.id.compareTo(b.id) : compare;
         });
-      return ranked.first;
+      final best = ranked.first;
+      // A weather-only layer is added only when it actually helps.
+      if (!seasonalLayer && scoreWith([...base, best]) < scoreWith(base)) {
+        return null;
+      }
+      return best;
     }
 
     for (final top in tops) {
@@ -144,6 +164,7 @@ class OutfitRecommendationService {
     ClothingSeason? season,
     ClothingOccasion? occasion,
     required OutfitPersonalization personalization,
+    WeatherContext? weather,
   }) {
     var score = 10;
     for (final item in items) {
@@ -154,8 +175,13 @@ class OutfitRecommendationService {
     if (_neutralOrMatching(items)) score += 4;
     score += personalization.styleBonus(items);
     score += personalization.colorBonus(items);
+    if (weather != null) score += _weatherScoring.score(items, weather).points;
     return score;
   }
+
+  /// Whether the weather calls for an outer layer.
+  bool weatherNeedsOuterwear(WeatherContext weather) =>
+      _weatherScoring.needsOuterwear(weather);
 
   static const _neutralColors = <String>{
     'siyah', 'beyaz', 'gri', 'bej', 'krem', 'ekru',

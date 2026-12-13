@@ -17,6 +17,33 @@ enum ClothingOccasion { everyday, work, formal, sport, travel }
 /// belong to the wardrobe but should not enter outfit candidates.
 enum LaundryStatus { clean, dirty }
 
+/// Optional, minimal garment types that weather rules need to tell apart
+/// (e.g. boots vs. sandals). Each subtype belongs to exactly one category.
+enum ClothingSubtype {
+  tshirt(ClothingCategory.tops),
+  shirt(ClothingCategory.tops),
+  sweater(ClothingCategory.tops),
+  sweatshirt(ClothingCategory.tops),
+  coat(ClothingCategory.outerwear),
+  jacket(ClothingCategory.outerwear),
+  raincoat(ClothingCategory.outerwear),
+  boots(ClothingCategory.shoes),
+  sneakers(ClothingCategory.shoes),
+  sandals(ClothingCategory.shoes),
+  classicShoes(ClothingCategory.shoes);
+
+  const ClothingSubtype(this.category);
+
+  final ClothingCategory category;
+
+  static List<ClothingSubtype> forCategory(ClothingCategory category) =>
+      values.where((subtype) => subtype.category == category).toList();
+}
+
+/// Lowest and highest allowed [ClothingItem.warmthLevel].
+const int minWarmthLevel = 1;
+const int maxWarmthLevel = 5;
+
 class ClothingItem {
   const ClothingItem({
     required this.id,
@@ -34,6 +61,11 @@ class ClothingItem {
     this.isFavorite = false,
     this.laundryStatus = LaundryStatus.clean,
     this.styles = const <ClothingStyle>{},
+    this.subtype,
+    this.warmthLevel,
+    this.isWaterproof,
+    this.isWindproof,
+    this.isBreathable,
   });
 
   final String id;
@@ -50,8 +82,25 @@ class ClothingItem {
   final LaundryStatus laundryStatus;
   /// Optional user-assigned tags used for style-aware outfit ranking.
   final Set<ClothingStyle> styles;
+
+  /// Optional garment type; must match [category] or it is ignored.
+  final ClothingSubtype? subtype;
+
+  /// Optional user-provided warmth from 1 (very light) to 5 (very warm).
+  final int? warmthLevel;
+
+  /// Weather properties entered by the user. `null` means unknown and is
+  /// never treated as a verified `true` or `false`.
+  final bool? isWaterproof;
+  final bool? isWindproof;
+  final bool? isBreathable;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// [subtype] only when it belongs to [category]; a mismatched value (for
+  /// example after the category was edited) is treated as unknown.
+  ClothingSubtype? get validSubtype =>
+      subtype != null && subtype!.category == category ? subtype : null;
 
   /// A single JSON shape works in local storage and Firestore.
   Map<String, dynamic> toJson() => {
@@ -68,6 +117,13 @@ class ClothingItem {
         'isFavorite': isFavorite,
         'laundryStatus': laundryStatus.name,
         'styles': styles.map((style) => style.name).toList()..sort(),
+        // Optional weather metadata is only written when the user set it, so
+        // older records and readers keep working unchanged.
+        if (subtype != null) 'subtype': subtype!.name,
+        if (warmthLevel != null) 'warmthLevel': warmthLevel,
+        if (isWaterproof != null) 'isWaterproof': isWaterproof,
+        if (isWindproof != null) 'isWindproof': isWindproof,
+        if (isBreathable != null) 'isBreathable': isBreathable,
         'createdAt': createdAt.millisecondsSinceEpoch,
         'updatedAt': updatedAt.millisecondsSinceEpoch,
       };
@@ -101,12 +157,38 @@ class ClothingItem {
       orElse: () => ClothingCategory.other,
     );
 
+    final subtypeName = json['subtype'];
+    ClothingSubtype? subtype;
+    for (final candidate in ClothingSubtype.values) {
+      if (candidate.name == subtypeName && candidate.category == category) {
+        subtype = candidate;
+      }
+    }
+
+    final rawWarmth = json['warmthLevel'];
+    final warmthLevel = rawWarmth is num &&
+            rawWarmth % 1 == 0 &&
+            rawWarmth >= minWarmthLevel &&
+            rawWarmth <= maxWarmthLevel
+        ? rawWarmth.toInt()
+        : null;
+
+    bool? optionalBool(String key) {
+      final value = json[key];
+      return value is bool ? value : null;
+    }
+
     return ClothingItem(
       id: id,
       ownerId: ownerId,
       name: name,
       category: category,
       color: color,
+      subtype: subtype,
+      warmthLevel: warmthLevel,
+      isWaterproof: optionalBool('isWaterproof'),
+      isWindproof: optionalBool('isWindproof'),
+      isBreathable: optionalBool('isBreathable'),
       seasons: _parseEnumSet(
         json['seasons'],
         ClothingSeason.values,
@@ -154,6 +236,11 @@ class ClothingItem {
     bool? isFavorite,
     LaundryStatus? laundryStatus,
     Set<ClothingStyle>? styles,
+    ClothingSubtype? subtype,
+    int? warmthLevel,
+    bool? isWaterproof,
+    bool? isWindproof,
+    bool? isBreathable,
     DateTime? updatedAt,
   }) {
     return ClothingItem(
@@ -170,6 +257,11 @@ class ClothingItem {
       isFavorite: isFavorite ?? this.isFavorite,
       laundryStatus: laundryStatus ?? this.laundryStatus,
       styles: styles ?? this.styles,
+      subtype: subtype ?? this.subtype,
+      warmthLevel: warmthLevel ?? this.warmthLevel,
+      isWaterproof: isWaterproof ?? this.isWaterproof,
+      isWindproof: isWindproof ?? this.isWindproof,
+      isBreathable: isBreathable ?? this.isBreathable,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

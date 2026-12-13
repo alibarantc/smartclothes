@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
+import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
+import 'package:smartclothes/features/weather/presentation/weather_card.dart';
 
 /// Home screen presenting daily fashion greeting, weather context,
 /// outfit recommendation placeholder, quick actions, and style box preview.
@@ -9,10 +11,15 @@ class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     this.onNavigateToTab,
+    this.weatherController,
   });
 
   /// Optional callback to navigate to a specific tab index in the main shell.
   final ValueChanged<int>? onNavigateToTab;
+
+  /// Weather state shared with the outfit screen; defaults to the app-wide
+  /// [WeatherController.instance].
+  final WeatherController? weatherController;
 
   @override
   Widget build(BuildContext context) {
@@ -100,73 +107,12 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // 2. Hava Durumu Placeholder Kartı
+              // 2. Canlı Hava Durumu Kartı (kendi başına yüklenir)
               const SmartSectionHeader(
                 title: 'Hava Durumu',
                 subtitle: 'Günün şartlarına uygun giyim rehberi',
               ),
-              SmartCard(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: colorScheme.primaryContainer,
-                        borderRadius: AppRadius.roundedMd,
-                      ),
-                      child: Icon(
-                        Icons.wb_sunny_outlined,
-                        size: 30,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                '--°C',
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.sm,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.surfaceContainerHighest,
-                                  borderRadius: AppRadius.roundedSm,
-                                ),
-                                child: Text(
-                                  'Yakında',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Konum ve hava durumu servisi entegrasyonu sonraki aşamada eklenecektir.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              WeatherCard(controller: weatherController),
 
               const SizedBox(height: AppSpacing.lg),
 

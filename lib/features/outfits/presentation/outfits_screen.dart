@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
@@ -9,6 +11,9 @@ import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_labels.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
+import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
+import 'package:smartclothes/features/weather/models/weather_context.dart';
+import 'package:smartclothes/features/weather/presentation/weather_card.dart';
 
 /// Outfit recommendations built from the current user's owned clean garments.
 /// Returns to the latest wardrobe state whenever the Kombinler tab reopens.
@@ -19,12 +24,17 @@ class OutfitsScreen extends StatefulWidget {
     this.ownerId,
     this.repository,
     this.preferencesStore = const PreferencesStore(),
+    this.weatherController,
   });
 
   final bool isActive;
   final String? ownerId;
   final WardrobeRepository? repository;
   final PreferencesStore preferencesStore;
+
+  /// Optional live weather. Defaults to [WeatherController.instance]; when it
+  /// has no recent data the #13 ranking is used unchanged.
+  final WeatherController? weatherController;
 
   @override
   State<OutfitsScreen> createState() => _OutfitsScreenState();
@@ -39,16 +49,36 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
   bool _loading = false;
   bool _hasAccount = false;
   String? _error;
+  late WeatherController _weather;
 
   @override
   void initState() {
     super.initState();
+    _weather = widget.weatherController ?? WeatherController.instance;
+    _weather.addListener(_onWeatherChanged);
     if (widget.isActive) _reload();
+  }
+
+  @override
+  void dispose() {
+    _weather.removeListener(_onWeatherChanged);
+    super.dispose();
+  }
+
+  /// A new city, location or refresh re-ranks the current suggestions.
+  void _onWeatherChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void didUpdateWidget(covariant OutfitsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final weather = widget.weatherController ?? WeatherController.instance;
+    if (!identical(weather, _weather)) {
+      _weather.removeListener(_onWeatherChanged);
+      _weather = weather;
+      _weather.addListener(_onWeatherChanged);
+    }
     if ((!oldWidget.isActive && widget.isActive) ||
         oldWidget.ownerId != widget.ownerId ||
         oldWidget.repository != widget.repository ||
@@ -74,6 +104,10 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
       final garments = owner == null || repository == null
           ? <ClothingItem>[]
           : await repository.listItems(owner);
+      // Restores this account's saved weather choice (no request is made if
+      // the user never chose one). Runs in the background: recommendations
+      // never wait for the network.
+      unawaited(_weather.initialize(WeatherController.identityFor(owner)));
       // Preference data is optional: an unavailable/corrupt local record must
       // never block access to existing wardrobe recommendations.
       var personalization = const OutfitPersonalization();
@@ -100,6 +134,59 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
         _error = 'Kombinler hazırlanamadı. Yeniden dene.';
       });
     }
+  }
+
+  bool _hasCleanOuterwear(String owner) => _wardrobe.any((item) =>
+      item.ownerId == owner &&
+      item.category == ClothingCategory.outerwear &&
+      item.laundryStatus == LaundryStatus.clean &&
+      (_season == null ||
+          item.seasons.isEmpty ||
+          item.seasons.contains(_season)) &&
+      (_occasion == null ||
+          item.occasions.isEmpty ||
+          item.occasions.contains(_occasion)));
+
+  Widget _weatherStatus(ThemeData theme, WeatherContext? weather) {
+    final current = _weather.state.weather;
+    final String text;
+    if (weather != null && current != null) {
+      text = 'Bugünkü hava (${current.description.toLowerCase()}, hissedilen '
+          '${formatTemperature(weather.temperature)}) sıralamaya dahil.';
+    } else if (_weather.hasStaleWeather) {
+      text = 'Hava verisi 6 saatten eski; sıralamada kullanılmıyor. '
+          'Ana Sayfa’dan yenileyebilirsin.';
+    } else {
+      text = 'Havaya göre sıralama için Ana Sayfa’dan konum veya şehir seç.';
+    }
+    return Text(
+      text,
+      key: const ValueKey('outfits-weather-status'),
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.primary,
+      ),
+    );
+  }
+
+  Widget _notice(ThemeData theme, String key, String text) {
+    return Container(
+      key: ValueKey(key),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHighest,
+        borderRadius: AppRadius.roundedSm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
+        ],
+      ),
+    );
   }
 
   String _missingPieces() {
@@ -132,6 +219,8 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
         (AuthService.instance.isDemoMode.value
             ? 'demo'
             : AuthService.instance.currentUser?.uid);
+    // Only recent weather (≤ 6 h) is passed; otherwise ranking is #13's.
+    final weather = _weather.weatherContext;
     final results = owner == null
         ? <SuggestedOutfit>[]
         : _engine.recommend(
@@ -140,7 +229,16 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
             season: _season,
             occasion: _occasion,
             personalization: _personalization,
+            weather: weather,
           );
+    final missingOuterwear = weather != null &&
+        owner != null &&
+        results.isNotEmpty &&
+        _engine.weatherNeedsOuterwear(weather) &&
+        !_hasCleanOuterwear(owner);
+    final weatherCompromise = weather != null &&
+        results.isNotEmpty &&
+        results.first.isWeatherCompromise;
 
     return Scaffold(
       appBar: AppBar(
@@ -174,7 +272,7 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                       const SizedBox(height: AppSpacing.xs),
                       const Text(
                         'Öneriler yalnızca dolabındaki temiz parçalarla hazırlanır. '
-                        'Yapay zekâ ve hava durumu bağlantısı henüz kullanılmaz.',
+                        'Yapay zekâ kullanılmaz.',
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Text(
@@ -186,6 +284,8 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                           color: colors.primary,
                         ),
                       ),
+                      const SizedBox(height: AppSpacing.xs),
+                      _weatherStatus(theme, weather),
                       const SizedBox(height: AppSpacing.md),
                       if (_wardrobe.isNotEmpty) ...[
                         Wrap(
@@ -257,6 +357,22 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                           textAlign: TextAlign.center,
                         ),
                       ] else ...[
+                        if (weatherCompromise)
+                          _notice(
+                            theme,
+                            'outfits-weather-compromise',
+                            'Bugünkü havaya tam uygun parça bulunamadı; '
+                                'temiz kıyafetlerinden en uygun alternatifler '
+                                'gösteriliyor.',
+                          ),
+                        if (missingOuterwear)
+                          _notice(
+                            theme,
+                            'outfits-no-outerwear',
+                            'Bu hava için dolabında uygun temiz dış giyim '
+                                'bulunamadı. Mont, ceket veya yağmurluk '
+                                'eklersen kombinlere dahil edilir.',
+                          ),
                         Text(
                           '${results.length} kombin önerisi',
                           key: const ValueKey('outfit-suggestion-count'),

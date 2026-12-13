@@ -123,7 +123,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tap 'Dolabım' quick access card
+      // Tap 'Dolabım' quick access card (scroll first: the live weather card
+      // above it can be taller than the old placeholder).
+      await tester.ensureVisible(find.text('Kıyafetlerini yönet'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Kıyafetlerini yönet'));
       await tester.pumpAndSettle();
 
@@ -140,6 +143,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap 'Kombinler' quick access card
+      await tester.ensureVisible(find.text('Koleksiyonunu keşfet'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Koleksiyonunu keşfet'));
       await tester.pumpAndSettle();
 

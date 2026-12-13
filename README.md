@@ -28,7 +28,7 @@
 **SmartClothes**, *"Bugün ne giysem?"* ikilemine son vermek amacıyla geliştirilen yapay zekâ ve kural destekli bir mobil stil asistanıdır. Kullanıcının sahip olduğu gerçek gardırop verilerini, temizlik durumunu, stil profilini ve anlık hava koşullarını harmanlayarak nokta atışı kombinler üretir.
 
 > [!NOTE]
-> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi ve kural tabanlı kişiselleştirilmiş kombin önerileri çalışır durumda. Hava durumu entegrasyonu ve Stil Kutusu henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
+> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir) ve havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri çalışır durumda. Stil Kutusu henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
 
 ### 💡 Neden SmartClothes?
 - **Gerçekçi Öneriler:** İnternetten rastgele kıyafetler değil, **sadece dolabınızdaki temiz parçalarla** oluşturulan kombinler.
@@ -108,9 +108,9 @@
 | **Kimlik Doğrulama** | [Firebase Auth](https://firebase.google.com) | E-posta ve sosyal giriş altyapısı |
 | **Veritabanı** | [Cloud Firestore](https://firebase.google.com/docs/firestore) | NoSQL gerçek zamanlı veri depolama |
 | **Medya Depolama** | [Firebase Storage](https://firebase.google.com/docs/storage) | Kıyafet fotoğraflarının güvenli saklanması |
-| **Durum Yönetimi** | [Provider](https://pub.dev/packages/provider) / Riverpod | Uygulama içi durum yönetimi |
-| **Konum & Çevre** | [Geolocator](https://pub.dev/packages/geolocator) | Kullanıcı izinli koordinat takibi |
-| **Hava Durumu API** | OpenWeatherMap / WeatherAPI | Canlı hava ve tahmin verileri |
+| **Durum Yönetimi** | Flutter `ChangeNotifier` / `StatefulWidget` | Uygulama içi durum yönetimi |
+| **Konum & Çevre** | [Geolocator](https://pub.dev/packages/geolocator) | Yalnızca uygulama açıkken, yaklaşık konum |
+| **Hava Durumu API** | [Open-Meteo](https://open-meteo.com) (CC BY 4.0) | Anahtarsız canlı hava ve şehir arama |
 
 ---
 
@@ -162,10 +162,10 @@ erDiagram
 - [x] **Aşama 3:** Firebase Authentication ve Firestore veri tabanı entegrasyonu
 - [x] **Aşama 4:** 40 kombinlik stil onboarding modülü ve stil profili
 - [x] **Aşama 5:** Dijital gardırop, fotoğraf yükleme ve Temiz/Kirli takibi
-- [ ] **Aşama 6:** Konum servisleri, hava durumu API ve kural tabanlı kombin motoru *(devam ediyor)*
+- [x] **Aşama 6:** Konum servisleri, hava durumu API ve kural tabanlı kombin motoru
   - [x] Temiz kıyafetlerden kural tabanlı kombin önerisi ([docs](docs/outfit-recommendations.md))
   - [x] Stil profiline göre kişiselleştirilmiş sıralama ([docs](docs/outfit-personalization.md))
-  - [ ] Konum servisleri ve hava durumu API entegrasyonu
+  - [x] Konum servisi, Open-Meteo hava durumu, manuel şehir seçimi ve havaya duyarlı puanlama ([docs](docs/weather-integration.md))
 - [ ] **Aşama 7:** Stil Kutusu & Akıllı eksik parça öneri modülü
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
 

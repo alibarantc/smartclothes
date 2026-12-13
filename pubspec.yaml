@@ -18,6 +18,12 @@ dependencies:
   firebase_storage: ^12.3.0
   image_picker: ^1.1.2
   path_provider: ^2.1.4
+  geolocator: ^13.0.1
+  # 4.6.2+ reads flutter.compileSdkVersion in its Gradle file, which the
+  # Flutter 3.24 toolchain used by CI does not provide. 4.6.1 also contains
+  # the fix for coarse-only location permission, which this app uses.
+  geolocator_android: 4.6.1
+  http: ^1.2.2
 
 dev_dependencies:
   flutter_test:

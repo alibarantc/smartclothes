@@ -52,6 +52,12 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
   late bool _isFavorite;
   late LaundryStatus _laundryStatus;
   late Set<ClothingStyle> _styles;
+  // Optional weather metadata. null = unknown (never assumed false).
+  ClothingSubtype? _subtype;
+  int? _warmthLevel;
+  bool? _isWaterproof;
+  bool? _isWindproof;
+  bool? _isBreathable;
   bool _saving = false;
   bool _removePhoto = false;
   PickedWardrobePhoto? _newPhoto;
@@ -71,6 +77,11 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
     _isFavorite = old?.isFavorite ?? false;
     _laundryStatus = old?.laundryStatus ?? LaundryStatus.clean;
     _styles = {...?old?.styles};
+    _subtype = old?.validSubtype;
+    _warmthLevel = old?.warmthLevel;
+    _isWaterproof = old?.isWaterproof;
+    _isWindproof = old?.isWindproof;
+    _isBreathable = old?.isBreathable;
     if (old?.photoPath != null) {
       _existingPhoto = widget.images.read(
         ownerId: widget.ownerId, itemId: old!.id,
@@ -182,6 +193,11 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
         isFavorite: _isFavorite,
         laundryStatus: _laundryStatus,
         styles: _styles,
+        subtype: _subtype?.category == _category ? _subtype : null,
+        warmthLevel: _warmthLevel,
+        isWaterproof: _isWaterproof,
+        isWindproof: _isWindproof,
+        isBreathable: _isBreathable,
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
       );
@@ -227,6 +243,105 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
         }
         return const Icon(Icons.photo_outlined, size: 44);
       },
+    );
+  }
+
+  /// Optional weather properties, collapsed by default. Nothing here is
+  /// required and nothing is inferred from the garment name.
+  Widget _weatherDetails() {
+    final subtypes = ClothingSubtype.forCategory(_category);
+    final selectedSubtype =
+        _subtype != null && subtypes.contains(_subtype) ? _subtype : null;
+    final hasDetails = selectedSubtype != null ||
+        _warmthLevel != null ||
+        _isWaterproof == true ||
+        _isWindproof == true ||
+        _isBreathable == true;
+
+    Widget propertyChip(
+      String key,
+      String label,
+      bool? value,
+      ValueChanged<bool?> update,
+    ) {
+      return FilterChip(
+        key: ValueKey('garment-$key'),
+        label: Text(label),
+        selected: value == true,
+        // Unselecting means "unknown", not a verified "no".
+        onSelected: _saving ? null : (selected) {
+          setState(() => update(selected ? true : null));
+        },
+      );
+    }
+
+    return ExpansionTile(
+      key: const ValueKey('garment-weather-details'),
+      tilePadding: EdgeInsets.zero,
+      initiallyExpanded: hasDetails,
+      title: const Text('Hava durumu özellikleri (isteğe bağlı)'),
+      subtitle: const Text(
+        'Bilmediğin alanları boş bırak; kombin önerileri yine çalışır.',
+      ),
+      childrenPadding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (subtypes.isNotEmpty) ...[
+          DropdownButtonFormField<ClothingSubtype?>(
+            key: const ValueKey('garment-subtype'),
+            value: selectedSubtype,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Tür'),
+            items: [
+              const DropdownMenuItem<ClothingSubtype?>(
+                value: null,
+                child: Text('Belirtilmedi'),
+              ),
+              ...subtypes.map((subtype) => DropdownMenuItem<ClothingSubtype?>(
+                    value: subtype,
+                    child: Text(subtype.label),
+                  )),
+            ],
+            onChanged: _saving
+                ? null
+                : (value) => setState(() => _subtype = value),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        DropdownButtonFormField<int?>(
+          key: const ValueKey('garment-warmth'),
+          value: _warmthLevel,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Sıcak tutma'),
+          items: [
+            const DropdownMenuItem<int?>(
+              value: null,
+              child: Text('Belirtilmedi'),
+            ),
+            for (var level = minWarmthLevel; level <= maxWarmthLevel; level++)
+              DropdownMenuItem<int?>(
+                value: level,
+                child: Text('$level · ${warmthLevelLabel(level)}'),
+              ),
+          ],
+          onChanged: _saving
+              ? null
+              : (value) => setState(() => _warmthLevel = value),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            propertyChip('waterproof', 'Su geçirmez', _isWaterproof,
+                (value) => _isWaterproof = value),
+            propertyChip('windproof', 'Rüzgar geçirmez', _isWindproof,
+                (value) => _isWindproof = value),
+            propertyChip('breathable', 'Nefes alır', _isBreathable,
+                (value) => _isBreathable = value),
+          ],
+        ),
+      ],
     );
   }
 
@@ -303,7 +418,12 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
                               value: category, child: Text(category.label),
                             )).toList(),
                         onChanged: _saving ? null : (value) {
-                          if (value != null) setState(() => _category = value);
+                          if (value == null) return;
+                          setState(() {
+                            _category = value;
+                            // A subtype from another category is dropped.
+                            if (_subtype?.category != value) _subtype = null;
+                          });
                         },
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -415,6 +535,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
                         onChanged: _saving ? null
                             : (value) => setState(() => _isFavorite = value),
                       ),
+                      _weatherDetails(),
                     ],
                   ),
                 ),
