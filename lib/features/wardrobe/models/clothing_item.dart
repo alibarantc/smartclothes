@@ -66,6 +66,10 @@ class ClothingItem {
     this.isWaterproof,
     this.isWindproof,
     this.isBreathable,
+    this.wearCount = 0,
+    this.lastWornAt,
+    this.lastWearEntryId,
+    this.laundryMutationId,
   });
 
   final String id;
@@ -94,6 +98,22 @@ class ClothingItem {
   final bool? isWaterproof;
   final bool? isWindproof;
   final bool? isBreathable;
+
+  /// Number of wear-history entries that include this garment. Maintained
+  /// in the same transaction as the history entry (see WearHistory).
+  final int wearCount;
+
+  /// Latest `wornAt` among this garment's history entries (UTC).
+  final DateTime? lastWornAt;
+
+  /// History entry that last changed [wearCount]; Firestore rules use it to
+  /// check that the counter only moves together with an entry.
+  final String? lastWearEntryId;
+
+  /// History entry that marked this garment dirty. Any other laundry change
+  /// clears it, so undoing a wear only reverts garments that are still in
+  /// the state that wear put them in.
+  final String? laundryMutationId;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -124,6 +144,12 @@ class ClothingItem {
         if (isWaterproof != null) 'isWaterproof': isWaterproof,
         if (isWindproof != null) 'isWindproof': isWindproof,
         if (isBreathable != null) 'isBreathable': isBreathable,
+        // Usage fields (Commit #16), only written once used.
+        if (wearCount > 0 || lastWearEntryId != null) 'wearCount': wearCount,
+        if (lastWornAt != null)
+          'lastWornAt': lastWornAt!.millisecondsSinceEpoch,
+        if (lastWearEntryId != null) 'lastWearEntryId': lastWearEntryId,
+        if (laundryMutationId != null) 'laundryMutationId': laundryMutationId,
         'createdAt': createdAt.millisecondsSinceEpoch,
         'updatedAt': updatedAt.millisecondsSinceEpoch,
       };
@@ -189,6 +215,13 @@ class ClothingItem {
       isWaterproof: optionalBool('isWaterproof'),
       isWindproof: optionalBool('isWindproof'),
       isBreathable: optionalBool('isBreathable'),
+      wearCount: _nonNegativeInt(json['wearCount']),
+      lastWornAt: json['lastWornAt'] is int && (json['lastWornAt'] as int) > 0
+          ? DateTime.fromMillisecondsSinceEpoch(json['lastWornAt'] as int,
+              isUtc: true)
+          : null,
+      lastWearEntryId: _optionalId(json['lastWearEntryId']),
+      laundryMutationId: _optionalId(json['laundryMutationId']),
       seasons: _parseEnumSet(
         json['seasons'],
         ClothingSeason.values,
@@ -213,6 +246,12 @@ class ClothingItem {
       updatedAt: DateTime.fromMillisecondsSinceEpoch(updatedAt.toInt(), isUtc: true),
     );
   }
+
+  static int _nonNegativeInt(Object? value) =>
+      value is int && value > 0 ? value : 0;
+
+  static String? _optionalId(Object? value) =>
+      value is String && value.isNotEmpty && value.length <= 128 ? value : null;
 
   static Set<T> _parseEnumSet<T>(
     dynamic value,
@@ -241,8 +280,23 @@ class ClothingItem {
     bool? isWaterproof,
     bool? isWindproof,
     bool? isBreathable,
+    int? wearCount,
+    DateTime? lastWornAt,
+    bool clearLastWornAt = false,
+    String? lastWearEntryId,
+    String? laundryMutationId,
+    bool clearLaundryMutationId = false,
     DateTime? updatedAt,
   }) {
+    // Any laundry change that is not made by a wear record (which passes
+    // its own laundryMutationId) detaches the garment from that wear, so a
+    // later "undo" never reverts this newer change.
+    final laundryChanged =
+        laundryStatus != null && laundryStatus != this.laundryStatus;
+    final mutationId = clearLaundryMutationId
+        ? null
+        : laundryMutationId ??
+            (laundryChanged ? null : this.laundryMutationId);
     return ClothingItem(
       id: id,
       ownerId: ownerId,
@@ -262,6 +316,10 @@ class ClothingItem {
       isWaterproof: isWaterproof ?? this.isWaterproof,
       isWindproof: isWindproof ?? this.isWindproof,
       isBreathable: isBreathable ?? this.isBreathable,
+      wearCount: wearCount ?? this.wearCount,
+      lastWornAt: clearLastWornAt ? null : lastWornAt ?? this.lastWornAt,
+      lastWearEntryId: lastWearEntryId ?? this.lastWearEntryId,
+      laundryMutationId: mutationId,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

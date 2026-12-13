@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
+import 'package:smartclothes/features/wear_history/presentation/home_usage_summary.dart';
 import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_controller.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/home_saved_outfits_section.dart';
 import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
@@ -15,6 +17,7 @@ class HomeScreen extends StatelessWidget {
     this.onNavigateToTab,
     this.weatherController,
     this.savedOutfitsController,
+    this.wearHistoryController,
   });
 
   /// Optional callback to navigate to a specific tab index in the main shell.
@@ -27,6 +30,9 @@ class HomeScreen extends StatelessWidget {
   /// Saved outfits shared with the Kombinler tab; defaults to
   /// [SavedOutfitsController.instance].
   final SavedOutfitsController? savedOutfitsController;
+
+  /// Defaults to [WearHistoryController.instance].
+  final WearHistoryController? wearHistoryController;
 
   @override
   Widget build(BuildContext context) {
@@ -123,7 +129,18 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // 3. Kaydedilen Kombinler (yalnızca oturum varken görünür)
+              // 3. Kullanım özeti (yalnızca oturum varken görünür)
+              HomeUsageSummary(
+                controller: wearHistoryController,
+                onOpenOutfits: () {
+                  (savedOutfitsController ?? SavedOutfitsController.instance)
+                      .requestedTab
+                      .value = 0;
+                  onNavigateToTab?.call(2);
+                },
+              ),
+
+              // 4. Kaydedilen Kombinler (yalnızca oturum varken görünür)
               HomeSavedOutfitsSection(
                 controller: savedOutfitsController,
                 onOpenOutfitsTab: (tab) {

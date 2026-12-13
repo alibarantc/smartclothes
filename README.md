@@ -59,7 +59,8 @@
 - **Durum Yönetimi:** Her kıyafet **Temiz** veya **Kirli** statüsünde tutulur.
 - **Akıllı Filtre:** Kirli kıyafetler gardıropta listelenir fakat **otomatik kombin önerilerine dahil edilmez**.
 - **Kirli Sepeti:** Çamaşır yıkama sonrasında kıyafetler tek tıkla topluca temiz durumuna geçirilebilir.
-- **"Bugün Giydim" Modu:** Gün sonu kombini tek hareketle kirliye taşıma imkanı.
+- **"Bugün Giydim" Modu:** Öneri kartlarından, kayıtlı/favori kombinlerden, Ana Sayfa'dan veya tek bir parçanın detayından giyilen kombin kaydedilir; seçilen parçalar kirli sepetine taşınır ve işlem "Geri Al" ile geri alınabilir.
+- **Kullanım Geçmişi ve İstatistikler:** Liste ve aylık takvim görünümü, filtreler (son 7/30 gün, bu ay, tarih aralığı, parça, kombin), parça başına giyilme sayısı, en çok/az giyilenler ve dolap kullanım oranı ([docs](docs/wear-history.md)).
 
 ### 5. Kombin Öneri Motoru
 Öneri algoritması aşağıdaki çok katmanlı matrisi baz alır:
@@ -69,6 +70,7 @@
 | **Stil Uyumu** | Kullanıcının stil profili ve geçmiş beğenileri |
 | **Mevcut Dolap** | Yalnızca kullanıcının fiziksel olarak sahip olduğu parçalar |
 | **Temizlik Durumu** | Yalnızca `Temiz` statüsündeki kıyafetler |
+| **Kullanım Geçmişi** | Bugün/dün giyilen kombin geriye, uzun süredir giyilmeyen parçalar öne çıkar |
 | **Hava Koşulları** | Güncel sıcaklık, yağış ve mevsim filtreleri |
 | **Renk & Kesim Uyumu** | Kontrast ve tamamlayıcı renk teorisine dayalı eşleşmeler |
 | **Etkinlik / Bağlam** | Günlük, iş/ofis, spor, okul, akşam yemeği vb. |
@@ -122,6 +124,7 @@ erDiagram
     USERS ||--o{ OUTFITS : creates
     USERS ||--o{ FEEDBACK : gives
     USERS ||--o{ SHOPPING_LIST : saves
+    USERS ||--o{ WEAR_HISTORY : records
     CLOTHES ||--o{ OUTFIT_ITEMS : includes
     OUTFITS ||--o{ OUTFIT_ITEMS : contains
 
@@ -167,6 +170,7 @@ erDiagram
   - [x] Stil profiline göre kişiselleştirilmiş sıralama ([docs](docs/outfit-personalization.md))
   - [x] Konum servisi, Open-Meteo hava durumu, manuel şehir seçimi ve havaya duyarlı puanlama ([docs](docs/weather-integration.md))
   - [x] Kaydedilen kombinler, favoriler ve manuel kombin oluşturma ([docs](docs/saved-outfits.md))
+  - [x] "Bugün Giydim", kullanım geçmişi ve gardırop kullanım istatistikleri ([docs](docs/wear-history.md))
 - [ ] **Aşama 7:** Stil Kutusu & Akıllı eksik parça öneri modülü
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
 

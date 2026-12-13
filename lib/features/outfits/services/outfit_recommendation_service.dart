@@ -1,5 +1,6 @@
 import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
+import 'package:smartclothes/features/outfits/services/usage_scoring_service.dart';
 import 'package:smartclothes/features/outfits/services/weather_scoring_service.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/services/laundry_availability_service.dart';
@@ -16,6 +17,7 @@ class OutfitRecommendationService {
 
   static const _laundry = LaundryAvailabilityService();
   static const _weatherScoring = WeatherScoringService();
+  static const _usageScoring = UsageScoringService();
 
   /// Maximum number of results for an on-device preview.
   static const int defaultLimit = 5;
@@ -28,6 +30,7 @@ class OutfitRecommendationService {
     int limit = defaultLimit,
     OutfitPersonalization personalization = const OutfitPersonalization(),
     WeatherContext? weather,
+    WearUsageContext? usage,
   }) {
     if (limit <= 0) return <SuggestedOutfit>[];
 
@@ -67,12 +70,16 @@ class OutfitRecommendationService {
       final weatherScore = weather == null
           ? WeatherScore.neutral
           : _weatherScoring.score(garments, weather);
+      final usageScore = usage == null
+          ? UsageScore.neutral
+          : _usageScoring.score(garments, usage);
       final score = _score(
         garments,
         season: season,
         occasion: occasion,
         personalization: personalization,
         weather: weather,
+        usage: usage,
       );
       final reasons = <String>['Dolabındaki temiz kıyafetlerden'];
       if (garments.any((item) => item.isFavorite)) {
@@ -91,6 +98,10 @@ class OutfitRecommendationService {
       for (final signal in WeatherSignal.values) {
         if (weatherScore.signals.contains(signal)) reasons.add(signal.reason);
       }
+      // Usage reasons only for signals backed by the wear history.
+      for (final signal in UsageSignal.values) {
+        if (usageScore.signals.contains(signal)) reasons.add(signal.reason);
+      }
       suggestions.add(SuggestedOutfit(
         id: key,
         items: List<ClothingItem>.unmodifiable(garments),
@@ -98,6 +109,7 @@ class OutfitRecommendationService {
         reasons: List<String>.unmodifiable(reasons),
         weatherScore: weatherScore.points,
         weatherSignals: weatherScore.signals,
+        usageScore: usageScore.points,
       ));
     }
 
@@ -117,6 +129,7 @@ class OutfitRecommendationService {
             occasion: occasion,
             personalization: personalization,
             weather: weather,
+            usage: usage,
           );
       final ranked = [...outerwear]..sort((a, b) {
           final compare =
@@ -165,6 +178,7 @@ class OutfitRecommendationService {
     ClothingOccasion? occasion,
     required OutfitPersonalization personalization,
     WeatherContext? weather,
+    WearUsageContext? usage,
   }) {
     var score = 10;
     for (final item in items) {
@@ -176,6 +190,7 @@ class OutfitRecommendationService {
     score += personalization.styleBonus(items);
     score += personalization.colorBonus(items);
     if (weather != null) score += _weatherScoring.score(items, weather).points;
+    if (usage != null) score += _usageScoring.score(items, usage).points;
     return score;
   }
 
