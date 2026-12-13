@@ -78,6 +78,7 @@ API anahtarı gerekmez.
 | Geçerlilik | Aynı yer için 30 dakika; bu sürede istek atılmaz |
 | Yer değişikliği | Farklı şehir veya ~11 km'den fazla konum değişimi cache'i kullanmaz |
 | Eş zamanlı istek | Aynı hesap + yer için tek istek, sonuç paylaşılır |
+| Hızlı şehir değişimi | Cache'e yalnızca en son istenen yerin yanıtı yazılır; geç dönen eski istek yeni şehrin kaydını ezemez |
 | Manuel yenileme | Karttaki yenile butonu cache'i atlar |
 | İnternet yok / timeout / 5xx | Aynı yerin son başarılı verisi “Çevrimdışı” etiketi ve güncelleme saatiyle gösterilir |
 | 4xx hatası | Eski veriye düşülmez, hata gösterilir |

@@ -124,6 +124,35 @@ void main() {
     expect(service.calls, 2);
   });
 
+  test('a slow old request cannot overwrite the newer city in the cache',
+      () async {
+    final slowIstanbul = Completer<WeatherModel>();
+    final fastIzmir = Completer<WeatherModel>();
+    service.pendingByLatitude[istanbul.requestLatitude] = slowIstanbul;
+    service.pendingByLatitude[izmir.requestLatitude] = fastIzmir;
+
+    final first = repository.getWeather(identity: 'u1', location: istanbul);
+    final second = repository.getWeather(identity: 'u1', location: izmir);
+    await Future<void>.delayed(Duration.zero);
+
+    fastIzmir.complete(sampleWeather(temperature: 21, fetchedAt: now));
+    await second;
+    slowIstanbul.complete(sampleWeather(temperature: 9, fetchedAt: now));
+    final stale = await first;
+    // The caller still gets its own answer...
+    expect(stale.weather.temperature, 9);
+
+    // ...but the cache keeps the newest choice (İzmir), so İzmir is served
+    // from cache and stays available offline.
+    service.pendingByLatitude.clear();
+    service.error = const WeatherException(WeatherErrorType.network);
+    final cached = await repository.getWeather(identity: 'u1', location: izmir);
+    expect(cached.fromCache, isTrue);
+    expect(cached.weather.temperature, 21);
+    final entry = await const WeatherCache().read('u1');
+    expect(entry!.locationKey, izmir.cacheKey);
+  });
+
   test('accounts never share cached weather', () async {
     await repository.getWeather(identity: 'u1', location: istanbul);
     final other =

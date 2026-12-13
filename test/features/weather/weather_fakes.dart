@@ -86,6 +86,11 @@ class FakeWeatherService implements WeatherService {
 
   /// When set, requests wait for this completer instead of answering.
   Completer<WeatherModel>? pending;
+
+  /// Per-place completers keyed by the (rounded) request latitude, to let
+  /// tests finish concurrent requests in any order.
+  final Map<double, Completer<WeatherModel>> pendingByLatitude =
+      <double, Completer<WeatherModel>>{};
   final List<(double, double)> requests = <(double, double)>[];
 
   int get calls => requests.length;
@@ -96,6 +101,8 @@ class FakeWeatherService implements WeatherService {
     required double longitude,
   }) async {
     requests.add((latitude, longitude));
+    final perPlace = pendingByLatitude[latitude];
+    if (perPlace != null) return perPlace.future;
     final waiting = pending;
     if (waiting != null) return waiting.future;
     final failure = error;

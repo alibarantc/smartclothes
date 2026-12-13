@@ -83,6 +83,7 @@ class WeatherCache {
 /// * A fresh cache entry for the same place is returned without a request.
 /// * A different place (or forced refresh) always triggers a request.
 /// * Identical concurrent requests share one in-flight future.
+/// * Only the most recently requested place is written to the cache.
 /// * When the network fails, the last data for the same place is returned
 ///   with [WeatherResult.isOffline] set.
 class WeatherRepository {
@@ -104,6 +105,11 @@ class WeatherRepository {
   final Map<String, Future<WeatherResult>> _inFlight =
       <String, Future<WeatherResult>>{};
 
+  /// Most recently requested place per identity. Only an answer for this
+  /// place may be written to the (single-entry) cache, so a slow response
+  /// for an older city cannot replace the newer city's entry.
+  final Map<String, String> _latestLocationKey = <String, String>{};
+
   Future<WeatherResult> getWeather({
     required String identity,
     required WeatherLocation location,
@@ -112,6 +118,7 @@ class WeatherRepository {
     // A request already running for the same identity and place is fresh
     // data in the making, so it is shared even by a forced refresh.
     final key = '$identity|${location.cacheKey}';
+    _latestLocationKey[identity] = location.cacheKey;
     final pending = _inFlight[key];
     if (pending != null) return pending;
     final future = _load(identity, location, forceRefresh);
@@ -152,13 +159,18 @@ class WeatherRepository {
         latitude: location.requestLatitude,
         longitude: location.requestLongitude,
       );
-      try {
-        await _cache.write(
-          identity,
-          WeatherCacheEntry(locationKey: location.cacheKey, weather: weather),
-        );
-      } catch (_) {
-        // A full or unavailable cache must not hide fresh data.
+      if (_latestLocationKey[identity] == location.cacheKey) {
+        try {
+          await _cache.write(
+            identity,
+            WeatherCacheEntry(
+              locationKey: location.cacheKey,
+              weather: weather,
+            ),
+          );
+        } catch (_) {
+          // A full or unavailable cache must not hide fresh data.
+        }
       }
       return WeatherResult(weather: weather, location: location);
     } on WeatherException catch (error) {
