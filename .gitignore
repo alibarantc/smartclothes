@@ -85,3 +85,7 @@ google-services.json
 GoogleService-Info.plist
 .firebaserc
 
+
+# Firestore rules test tooling
+firestore-tests/node_modules/
+firestore-debug.log

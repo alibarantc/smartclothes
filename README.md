@@ -28,7 +28,7 @@
 **SmartClothes**, *"Bugün ne giysem?"* ikilemine son vermek amacıyla geliştirilen yapay zekâ ve kural destekli bir mobil stil asistanıdır. Kullanıcının sahip olduğu gerçek gardırop verilerini, temizlik durumunu, stil profilini ve anlık hava koşullarını harmanlayarak nokta atışı kombinler üretir.
 
 > [!NOTE]
-> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir) ve havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri çalışır durumda. Stil Kutusu henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
+> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler ve manuel kombin oluşturma çalışır durumda. Stil Kutusu ve "Bugün Giydim" henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
 
 ### 💡 Neden SmartClothes?
 - **Gerçekçi Öneriler:** İnternetten rastgele kıyafetler değil, **sadece dolabınızdaki temiz parçalarla** oluşturulan kombinler.
@@ -166,12 +166,15 @@ erDiagram
   - [x] Temiz kıyafetlerden kural tabanlı kombin önerisi ([docs](docs/outfit-recommendations.md))
   - [x] Stil profiline göre kişiselleştirilmiş sıralama ([docs](docs/outfit-personalization.md))
   - [x] Konum servisi, Open-Meteo hava durumu, manuel şehir seçimi ve havaya duyarlı puanlama ([docs](docs/weather-integration.md))
+  - [x] Kaydedilen kombinler, favoriler ve manuel kombin oluşturma ([docs](docs/saved-outfits.md))
 - [ ] **Aşama 7:** Stil Kutusu & Akıllı eksik parça öneri modülü
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
 
 ---
 
 ## 🚀 Başlarken (Geliştirici Kurulumu)
+
+> Firestore güvenlik kuralı testleri Firebase Emulator üzerinde çalışır: `cd firestore-tests && npm ci && npm test` (Node 20+ ve Java 21 gerekir). Ayrıntılar: [docs/saved-outfits.md](docs/saved-outfits.md).
 
 Projeyi yerel ortamda çalıştırmak için:
 

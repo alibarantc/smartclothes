@@ -1,0 +1,14 @@
+{
+  "name": "smartclothes-firestore-rules-tests",
+  "private": true,
+  "description": "Firestore security rules tests against the Firebase emulator",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-smartclothes --config ../firebase.json \"node --test --test-concurrency=1 --test-reporter=spec firestore.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.27.0"
+  }
+}

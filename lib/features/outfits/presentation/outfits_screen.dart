@@ -7,16 +7,24 @@ import 'package:smartclothes/features/onboarding/services/preferences_store.dart
 import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
 import 'package:smartclothes/features/outfits/services/outfit_recommendation_service.dart';
+import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_controller.dart';
+import 'package:smartclothes/features/saved_outfits/models/saved_outfit.dart';
+import 'package:smartclothes/features/saved_outfits/presentation/save_outfit_sheet.dart';
+import 'package:smartclothes/features/saved_outfits/presentation/saved_outfits_tab.dart';
+import 'package:smartclothes/features/saved_outfits/repositories/saved_outfit_repository.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_labels.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
+import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
+import 'package:smartclothes/features/wardrobe/widgets/garment_photo.dart';
 import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
 import 'package:smartclothes/features/weather/models/weather_context.dart';
 import 'package:smartclothes/features/weather/presentation/weather_card.dart';
 
-/// Outfit recommendations built from the current user's owned clean garments.
-/// Returns to the latest wardrobe state whenever the Kombinler tab reopens.
+/// "Kombinlerim": three tabs — recommendations built from the current user's
+/// owned clean garments, saved outfits and favourites. Returns to the latest
+/// wardrobe state whenever the Kombinler tab reopens.
 class OutfitsScreen extends StatefulWidget {
   const OutfitsScreen({
     super.key,
@@ -25,6 +33,9 @@ class OutfitsScreen extends StatefulWidget {
     this.repository,
     this.preferencesStore = const PreferencesStore(),
     this.weatherController,
+    this.savedOutfitsController,
+    this.savedOutfitRepository,
+    this.images,
   });
 
   final bool isActive;
@@ -36,11 +47,20 @@ class OutfitsScreen extends StatefulWidget {
   /// has no recent data the #13 ranking is used unchanged.
   final WeatherController? weatherController;
 
+  /// Saved outfits shared with the home screen. Defaults to
+  /// [SavedOutfitsController.instance].
+  final SavedOutfitsController? savedOutfitsController;
+
+  /// Overrides the session's saved outfit repository (tests).
+  final SavedOutfitRepository? savedOutfitRepository;
+  final WardrobeImageStore? images;
+
   @override
   State<OutfitsScreen> createState() => _OutfitsScreenState();
 }
 
-class _OutfitsScreenState extends State<OutfitsScreen> {
+class _OutfitsScreenState extends State<OutfitsScreen>
+    with SingleTickerProviderStateMixin {
   static const _engine = OutfitRecommendationService();
   List<ClothingItem> _wardrobe = <ClothingItem>[];
   OutfitPersonalization _personalization = const OutfitPersonalization();
@@ -50,19 +70,42 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
   bool _hasAccount = false;
   String? _error;
   late WeatherController _weather;
+  late SavedOutfitsController _saved;
+  late final TabController _tabs = TabController(length: 3, vsync: this);
+  WardrobeImageStore? _images;
 
   @override
   void initState() {
     super.initState();
     _weather = widget.weatherController ?? WeatherController.instance;
     _weather.addListener(_onWeatherChanged);
+    _saved = widget.savedOutfitsController ?? SavedOutfitsController.instance;
+    _saved.addListener(_onSavedChanged);
+    _saved.requestedTab.addListener(_onTabRequested);
+    _images = widget.images;
     if (widget.isActive) _reload();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequested());
   }
 
   @override
   void dispose() {
     _weather.removeListener(_onWeatherChanged);
+    _saved.removeListener(_onSavedChanged);
+    _saved.requestedTab.removeListener(_onTabRequested);
+    _tabs.dispose();
     super.dispose();
+  }
+
+  void _onSavedChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Opens the sub-tab the home screen asked for ("Tümünü Gör").
+  void _onTabRequested() {
+    final tab = _saved.requestedTab.value;
+    if (!mounted || tab == null) return;
+    _saved.requestedTab.value = null;
+    if (tab >= 0 && tab < _tabs.length) _tabs.animateTo(tab);
   }
 
   /// A new city, location or refresh re-ranks the current suggestions.
@@ -79,6 +122,16 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
       _weather = weather;
       _weather.addListener(_onWeatherChanged);
     }
+    final saved =
+        widget.savedOutfitsController ?? SavedOutfitsController.instance;
+    if (!identical(saved, _saved)) {
+      _saved.removeListener(_onSavedChanged);
+      _saved.requestedTab.removeListener(_onTabRequested);
+      _saved = saved;
+      _saved.addListener(_onSavedChanged);
+      _saved.requestedTab.addListener(_onTabRequested);
+    }
+    if (widget.isActive && !oldWidget.isActive) _onTabRequested();
     if ((!oldWidget.isActive && widget.isActive) ||
         oldWidget.ownerId != widget.ownerId ||
         oldWidget.repository != widget.repository ||
@@ -108,6 +161,21 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
       // the user never chose one). Runs in the background: recommendations
       // never wait for the network.
       unawaited(_weather.initialize(WeatherController.identityFor(owner)));
+      // Saved outfits load once per account (sharing this wardrobe read);
+      // later visits only refresh their availability from this wardrobe.
+      final ownedGarments =
+          garments.where((item) => item.ownerId == owner).toList();
+      if (_saved.ownerId == owner && _saved.isReady && owner != null) {
+        _saved.updateWardrobe(owner, ownedGarments);
+      } else {
+        unawaited(_saved.initialize(
+          owner,
+          repository: widget.savedOutfitRepository,
+          wardrobe: widget.repository,
+          wardrobeItems: ownedGarments,
+        ));
+      }
+      _images ??= owner == null ? null : currentImageStore();
       // Preference data is optional: an unavailable/corrupt local record must
       // never block access to existing wardrobe recommendations.
       var personalization = const OutfitPersonalization();
@@ -189,6 +257,125 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
     );
   }
 
+  /// Save (bookmark) and favourite buttons for a recommendation card.
+  Widget _suggestionActions(int index, SuggestedOutfit suggested) {
+    final colors = Theme.of(context).colorScheme;
+    final ids = suggested.items.map((item) => item.id).toList();
+    final fingerprint = SavedOutfit.fingerprintOf(ids);
+    final saved = _saved.byFingerprint(fingerprint);
+    final canSave = _saved.isReady;
+    final busy = _saved.isSaving(fingerprint) ||
+        (saved != null && _saved.isFavoriteBusy(saved.id));
+    if (busy) {
+      return const Padding(
+        padding: EdgeInsets.all(12),
+        child: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (saved != null)
+          Text(
+            'Kaydedildi',
+            key: ValueKey('suggestion-saved-$index'),
+            style: Theme.of(context)
+                .textTheme
+                .labelSmall
+                ?.copyWith(color: colors.primary),
+          ),
+        IconButton(
+          key: ValueKey('save-suggestion-$index'),
+          tooltip: saved != null ? 'Kaydedildi' : 'Kombini kaydet',
+          onPressed:
+              canSave ? () => _saveSuggestion(suggested, saved) : null,
+          icon: Icon(
+            saved != null ? Icons.bookmark : Icons.bookmark_border,
+            color: saved != null ? colors.primary : null,
+          ),
+        ),
+        IconButton(
+          key: ValueKey('favorite-suggestion-$index'),
+          tooltip: saved?.isFavorite ?? false
+              ? 'Favorilerden çıkar'
+              : 'Favorilere ekle',
+          onPressed: canSave ? () => _favoriteSuggestion(suggested) : null,
+          icon: Icon(
+            saved?.isFavorite ?? false
+                ? Icons.favorite
+                : Icons.favorite_border,
+            color: saved?.isFavorite ?? false ? colors.error : null,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _saveSuggestion(
+    SuggestedOutfit suggested,
+    SavedOutfit? alreadySaved,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    if (alreadySaved != null) {
+      messenger.showSnackBar(SnackBar(
+        content: Text('Bu kombin "${alreadySaved.name}" adıyla kayıtlı.'),
+      ));
+      return;
+    }
+    final input = await showSaveOutfitSheet(
+      context,
+      defaultName: defaultOutfitName(suggested.items.first.name),
+    );
+    if (input == null || !mounted) return;
+    messenger.hideCurrentSnackBar();
+    try {
+      await _saved.saveOutfit(
+        clothingItemIds: suggested.items.map((item) => item.id).toList(),
+        name: input.name,
+        notes: input.notes,
+        isFavorite: input.isFavorite,
+        source: SavedOutfitSource.recommended,
+        season: _season,
+        occasion: _occasion,
+      );
+      messenger.showSnackBar(
+          const SnackBar(content: Text('Kombin kaydedildi.')));
+    } catch (error) {
+      messenger.showSnackBar(
+          SnackBar(content: Text(savedOutfitErrorMessage(error))));
+    }
+  }
+
+  /// Favouriting an unsaved recommendation saves it automatically;
+  /// unfavouriting keeps the saved outfit.
+  Future<void> _favoriteSuggestion(SuggestedOutfit suggested) async {
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final ids = suggested.items.map((item) => item.id).toList();
+    final before = _saved.byFingerprint(SavedOutfit.fingerprintOf(ids));
+    try {
+      await _saved.toggleRecommendationFavorite(
+        clothingItemIds: ids,
+        defaultName: defaultOutfitName(suggested.items.first.name),
+        season: _season,
+        occasion: _occasion,
+      );
+      messenger.showSnackBar(SnackBar(
+        content: Text(before == null
+            ? 'Kombin kaydedildi ve favorilere eklendi.'
+            : before.isFavorite
+                ? 'Favorilerden çıkarıldı. Kombin kayıtlı kalmaya devam ediyor.'
+                : 'Favorilere eklendi.'),
+      ));
+    } catch (error) {
+      messenger.showSnackBar(
+          SnackBar(content: Text(savedOutfitErrorMessage(error))));
+    }
+  }
+
   String _missingPieces() {
     final clean = _wardrobe
         .where((item) => item.laundryStatus == LaundryStatus.clean)
@@ -252,9 +439,20 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
             onPressed: _loading ? null : _reload,
           ),
         ],
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: const [
+            Tab(key: ValueKey('outfits-tab-suggestions'), text: 'Öneriler'),
+            Tab(key: ValueKey('outfits-tab-saved'), text: 'Kaydedilenler'),
+            Tab(key: ValueKey('outfits-tab-favorites'), text: 'Favoriler'),
+          ],
+        ),
       ),
       body: SafeArea(
-        child: _loading
+        child: TabBarView(
+          controller: _tabs,
+          children: [
+            _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
                 ? Center(
@@ -292,8 +490,14 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                           spacing: AppSpacing.sm,
                           runSpacing: AppSpacing.sm,
                           children: [
-                            DropdownButton<ClothingSeason?>(
+                            // Bounded width + isExpanded keeps long labels
+                            // from overflowing on narrow (320 pt) screens.
+                            ConstrainedBox(
+                              constraints:
+                                  const BoxConstraints(maxWidth: 220),
+                              child: DropdownButton<ClothingSeason?>(
                               key: const ValueKey('outfits-season-filter'),
+                              isExpanded: true,
                               value: _season,
                               hint: const Text('Tüm mevsimler'),
                               items: [
@@ -310,8 +514,13 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                               onChanged: (value) =>
                                   setState(() => _season = value),
                             ),
-                            DropdownButton<ClothingOccasion?>(
+                            ),
+                            ConstrainedBox(
+                              constraints:
+                                  const BoxConstraints(maxWidth: 220),
+                              child: DropdownButton<ClothingOccasion?>(
                               key: const ValueKey('outfits-occasion-filter'),
+                              isExpanded: true,
                               value: _occasion,
                               hint: const Text('Tüm kullanım alanları'),
                               items: [
@@ -327,6 +536,7 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                               ],
                               onChanged: (value) =>
                                   setState(() => _occasion = value),
+                            ),
                             ),
                           ],
                         ),
@@ -392,9 +602,17 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                                 crossAxisAlignment:
                                     CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    'Kombin ${entry.key + 1}',
-                                    style: theme.textTheme.titleMedium,
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Kombin ${entry.key + 1}',
+                                          style: theme.textTheme.titleMedium,
+                                        ),
+                                      ),
+                                      _suggestionActions(
+                                          entry.key, suggested),
+                                    ],
                                   ),
                                   const SizedBox(height: AppSpacing.sm),
                                   ...suggested.items.map((item) => Padding(
@@ -431,6 +649,14 @@ class _OutfitsScreenState extends State<OutfitsScreen> {
                       ],
                     ],
                   ),
+            SavedOutfitsTab(controller: _saved, images: _images),
+            SavedOutfitsTab(
+              controller: _saved,
+              favoritesOnly: true,
+              images: _images,
+            ),
+          ],
+        ),
       ),
     );
   }
