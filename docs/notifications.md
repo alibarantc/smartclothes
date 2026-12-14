@@ -137,8 +137,18 @@ okunamadı").
 - Uygulama kapalıyken: `getNotificationAppLaunchDetails` başlangıçta okunur.
   Arka planda/açıkken: `onDidReceiveNotificationResponse`.
 - Dokunma `NotificationRouter`'da bekletilir; ana navigasyon oturum hazır
-  olduğunda onu alır, açık sayfaları kapatıp ilgili sekmeye geçer. Hesap
-  özeti uyuşmazsa veya 30 dakikadan uzun beklediyse yok sayılır.
+  olduğunda onu alır ve ilgili sekmeye geçer. Hesap özeti uyuşmazsa veya
+  30 dakikadan uzun beklediyse hiçbir şey sorulmadan yok sayılır.
+- Sekmelerin üstünde açık sayfalar varsa önce kaydedilmemiş girdisi olan
+  düzenleyiciler (`UnsavedChangesGuard`: kıyafet düzenleyici ve kombin
+  oluşturma) kendi "Değişiklikler kaydedilmedi" onayını gösterir:
+  - **Düzenlemeye dön:** düzenleyici ve tüm girilen değerler kalır,
+    bildirim hedefi bırakılır.
+  - **Çık:** açık sayfalar kapanır, bildirimin ekranı açılır.
+  - Değişiklik yoksa onay sorulmadan sayfalar kapanıp hedef açılır.
+  - Onay açıkken gelen yeni dokunmalar ikinci bir pencere açmaz; çıkışta
+    en son dokunulan bildirimin hedefi açılır.
+- Testler: `test/features/notifications/notification_unsaved_edits_test.dart`.
 
 ## Bildirim içeriği ve hava durumu
 

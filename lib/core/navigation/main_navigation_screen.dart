@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smartclothes/core/navigation/unsaved_changes_guard.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/notifications/models/reminder_kind.dart';
 import 'package:smartclothes/features/notifications/services/notification_router.dart';
@@ -76,9 +77,41 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     if (!mounted) return;
     final owner = _owner;
     if (owner == null || _router.pending == null) return;
+    if (_openingNotification) return; // one confirmation at a time
+    // Foreign or stale taps are dropped before anything is asked.
     final target = _router.takeFor(owner);
     if (target == null) return;
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      _leaveScreensFor(target, route);
+      return;
+    }
+    _open(target);
+  }
+
+  bool _openingNotification = false;
+
+  /// Screens are open above the tabs: editors with unsaved input ask with
+  /// their own exit confirmation. Keeping the edit drops the target;
+  /// leaving closes the screens and opens it. Taps arriving meanwhile only
+  /// update the target (no second dialog).
+  Future<void> _leaveScreensFor(
+      NotificationTarget first, ModalRoute<dynamic> route) async {
+    _openingNotification = true;
+    try {
+      final leave = await UnsavedChangesGuard.confirmLeavingAbove(route);
+      if (!mounted) return;
+      final owner = _owner;
+      final latest = owner == null ? null : _router.takeFor(owner);
+      if (!leave) return; // keep editing; the notification is dropped
+      Navigator.of(context).popUntil((r) => r == route);
+      _open(latest ?? first);
+    } finally {
+      _openingNotification = false;
+    }
+  }
+
+  void _open(NotificationTarget target) {
     switch (target) {
       case NotificationTarget.outfits:
         _onDestinationSelected(2);
