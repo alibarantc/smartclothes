@@ -128,10 +128,15 @@ abstract class WearHistoryRepository {
   Future<WearHistoryEntry?> getWearEntry(String ownerId, String entryId);
 
   /// Newest first, [limit] per page.
+  /// Newest first, paged with [after]. With [clothingItemId] or [outfitId]
+  /// only that garment's / outfit's records are listed (cursor paging, no
+  /// upper limit for the user).
   Future<WearPage> listWearHistory(
     String ownerId, {
     int limit = 20,
     WearPageCursor? after,
+    String? clothingItemId,
+    String? outfitId,
   });
 
   /// Entries whose local date is in [fromLocalDate]..[toLocalDate]

@@ -179,8 +179,18 @@ class LocalWearHistoryRepository implements WearHistoryRepository {
     String ownerId, {
     int limit = 20,
     WearPageCursor? after,
+    String? clothingItemId,
+    String? outfitId,
   }) async {
     var entries = await _read(ownerId);
+    if (clothingItemId != null) {
+      entries = entries
+          .where((entry) => entry.clothingItemIds.contains(clothingItemId))
+          .toList();
+    }
+    if (outfitId != null) {
+      entries = entries.where((entry) => entry.outfitId == outfitId).toList();
+    }
     if (after != null) {
       entries = entries.where((entry) {
         final ms = entry.wornAt.millisecondsSinceEpoch;

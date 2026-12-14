@@ -28,7 +28,7 @@
 **SmartClothes**, *"Bugün ne giysem?"* ikilemine son vermek amacıyla geliştirilen yapay zekâ ve kural destekli bir mobil stil asistanıdır. Kullanıcının sahip olduğu gerçek gardırop verilerini, temizlik durumunu, stil profilini ve anlık hava koşullarını harmanlayarak nokta atışı kombinler üretir.
 
 > [!NOTE]
-> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler ve manuel kombin oluşturma çalışır durumda. Stil Kutusu ve "Bugün Giydim" henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
+> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler, manuel kombin oluşturma, "Bugün Giydim", kullanım geçmişi ve kullanım istatistikleri çalışır durumda. Stil Kutusu henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
 
 ### 💡 Neden SmartClothes?
 - **Gerçekçi Öneriler:** İnternetten rastgele kıyafetler değil, **sadece dolabınızdaki temiz parçalarla** oluşturulan kombinler.

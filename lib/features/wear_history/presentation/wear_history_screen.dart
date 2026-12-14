@@ -151,16 +151,11 @@ class _WearHistoryScreenState extends State<WearHistoryScreen> {
       WearPageCursor? next;
       switch (filter.kind) {
         case WearFilterKind.all:
-          final page =
-              await repository.listWearHistory(owner, limit: _pageSize);
+        case WearFilterKind.garment:
+        case WearFilterKind.outfit:
+          final page = await _page(repository, owner, filter, null);
           entries = page.entries;
           next = page.next;
-        case WearFilterKind.garment:
-          entries = await repository.getWearHistoryByGarment(owner, filter.id!,
-              limit: 100);
-        case WearFilterKind.outfit:
-          entries = await repository.getWearHistoryByOutfit(owner, filter.id!,
-              limit: 100);
         case WearFilterKind.last7:
         case WearFilterKind.last30:
         case WearFilterKind.thisMonth:
@@ -184,6 +179,18 @@ class _WearHistoryScreenState extends State<WearHistoryScreen> {
     }
   }
 
+  /// One page of the list, the garment filter or the outfit filter.
+  Future<WearPage> _page(WearHistoryRepository repository, String owner,
+          WearFilter filter, WearPageCursor? after) =>
+      repository.listWearHistory(
+        owner,
+        limit: _pageSize,
+        after: after,
+        clothingItemId:
+            filter.kind == WearFilterKind.garment ? filter.id : null,
+        outfitId: filter.kind == WearFilterKind.outfit ? filter.id : null,
+      );
+
   Future<void> _loadMore() async {
     final owner = _owner;
     final repository = _wear.repository;
@@ -194,8 +201,7 @@ class _WearHistoryScreenState extends State<WearHistoryScreen> {
     final generation = _generation;
     setState(() => _loadingMore = true);
     try {
-      final page = await repository.listWearHistory(owner,
-          limit: _pageSize, after: next);
+      final page = await _page(repository, owner, _filter, next);
       if (!mounted || generation != _generation) return;
       setState(() {
         final known = {for (final entry in _entries) entry.id};

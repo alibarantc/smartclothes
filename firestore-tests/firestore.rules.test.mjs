@@ -481,6 +481,8 @@ function recordWear(db, uid, data, { skipKey = false, garmentPatch = {} } = {}) 
  *  garment to clean only if it is still dirty because of this entry. */
 function removeWear(db, uid, data, { revertLaundry }) {
   return runTransaction(db, async (tx) => {
+    // Like the app: a record that is already gone is a no-op.
+    if (!(await tx.get(entryRef(db, uid, data.id))).exists()) return false;
     const garments = [];
     for (const id of data.clothingItemIds) {
       garments.push(await tx.get(garmentRef(db, uid, id)));
@@ -501,6 +503,7 @@ function removeWear(db, uid, data, { revertLaundry }) {
         updatedAt: now + 2,
       });
     }
+    return true;
   });
 }
 
@@ -676,5 +679,69 @@ describe('wear history: editing, undo and delete', () => {
     await assertSucceeds(deleteDoc(garmentRef(alice(), 'alice', 'shoe1')));
     assert.equal((await getDoc(entryRef(alice(), 'alice', 'w1'))).exists(), true);
     await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: true }));
+  });
+});
+
+describe('wear history: concurrent removal', () => {
+  test('undo and delete of the same record at once count only once', async () => {
+    const data = wearEntry('alice', 'w1', BASE, { dirtyItemIds: ['top1'] });
+    await recordWear(alice(), 'alice', data);
+    const other = env.authenticatedContext('alice').firestore();
+    const results = await Promise.allSettled([
+      removeWear(alice(), 'alice', data, { revertLaundry: true }),
+      removeWear(other, 'alice', data, { revertLaundry: false }),
+    ]);
+    // Exactly one removal is applied. The other one either sees the record
+    // gone (no-op) or is refused as a whole (the app then re-reads and
+    // reports "already removed"); it never writes anything.
+    assert.equal(results.filter((r) => r.status === 'fulfilled' && r.value === true).length, 1);
+    for (const r of results) {
+      if (r.status === 'rejected') assert.equal(r.reason.code, 'permission-denied');
+    }
+    const top = (await getDoc(garmentRef(alice(), 'alice', 'top1'))).data();
+    assert.equal(top.wearCount, 0);
+    assert.equal((await getDoc(entryRef(alice(), 'alice', 'w1'))).exists(), false);
+  });
+
+  test('removing two records of one garment at once keeps the counter right', async () => {
+    const a = wearEntry('alice', 'wa', BASE);
+    const b = wearEntry('alice', 'wb', ['top1', 'dress1'],
+      { localDate: '2025-12-12', wornAt: now - 86400000 });
+    await recordWear(alice(), 'alice', a);
+    await recordWear(alice(), 'alice', b);
+    assert.equal((await getDoc(garmentRef(alice(), 'alice', 'top1'))).data().wearCount, 2);
+    const other = env.authenticatedContext('alice').firestore();
+    await Promise.all([
+      removeWear(alice(), 'alice', a, { revertLaundry: true }),
+      removeWear(other, 'alice', b, { revertLaundry: true }),
+    ]);
+    assert.equal((await getDoc(garmentRef(alice(), 'alice', 'top1'))).data().wearCount, 0);
+  });
+
+  test('a stale counter write is rejected after a concurrent removal', async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    await recordWear(alice(), 'alice', data);
+    await removeWear(alice(), 'alice', data, { revertLaundry: false });
+    // Replaying the decrement without removing a record is refused.
+    await assertFails(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { wearCount: -1, lastWearEntryId: 'w1', updatedAt: now + 9 }));
+    await assertFails(updateDoc(garmentRef(alice(), 'alice', 'shoe1'),
+      { wearCount: 1, lastWearEntryId: 'w1', updatedAt: now + 9 }));
+  });
+
+  test('undo leaves later laundry changes on other garments alone', async () => {
+    const data = wearEntry('alice', 'w1', BASE, { dirtyItemIds: ['top1', 'bottom1'] });
+    await recordWear(alice(), 'alice', data);
+    // bottom1 washed and dirtied again by a later wear (another record).
+    await assertSucceeds(updateDoc(garmentRef(alice(), 'alice', 'bottom1'),
+      { laundryStatus: 'clean', laundryMutationId: null, updatedAt: now + 3 }));
+    const later = wearEntry('alice', 'w2', ['bottom1', 'dress1'],
+      { localDate: '2025-12-14', wornAt: now + 1000, dirtyItemIds: ['bottom1'] });
+    await assertSucceeds(recordWear(alice(), 'alice', later));
+    await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: true }));
+    const bottom = (await getDoc(garmentRef(alice(), 'alice', 'bottom1'))).data();
+    assert.equal(bottom.laundryStatus, 'dirty');
+    assert.equal(bottom.laundryMutationId, 'w2');
+    assert.equal(bottom.wearCount, 1);
   });
 });

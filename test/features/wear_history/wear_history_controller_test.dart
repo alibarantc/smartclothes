@@ -57,8 +57,15 @@ class GatedWearRepository implements WearHistoryRepository {
       inner.getWearHistoryByOutfit(o, id, limit: limit);
   @override
   Future<WearPage> listWearHistory(String o,
-          {int limit = 20, WearPageCursor? after}) =>
-      inner.listWearHistory(o, limit: limit, after: after);
+          {int limit = 20,
+          WearPageCursor? after,
+          String? clothingItemId,
+          String? outfitId}) =>
+      inner.listWearHistory(o,
+          limit: limit,
+          after: after,
+          clothingItemId: clothingItemId,
+          outfitId: outfitId);
   @override
   Future<RemoveWearResult> undoWear(String o, String id) =>
       inner.undoWear(o, id);
