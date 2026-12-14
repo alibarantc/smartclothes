@@ -745,3 +745,122 @@ describe('wear history: concurrent removal', () => {
     assert.equal(bottom.wearCount, 1);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Stil Kutusu (Commit #17)
+// ---------------------------------------------------------------------------
+
+const wishRef = (db, uid, id) => doc(db, `users/${uid}/styleBoxWishlist/${id}`);
+const feedbackRef = (db, uid, id) => doc(db, `users/${uid}/styleBoxFeedback/${id}`);
+const wish = (uid, id, extra = {}) =>
+  ({ ownerId: uid, templateId: id, createdAt: now, updatedAt: now, ...extra });
+const feedback = (uid, id, extra = {}) => ({
+  ownerId: uid, templateId: id, feedbackType: 'notInterested',
+  linkedClothingItemId: null, createdAt: now, updatedAt: now, ...extra,
+});
+
+describe('style box: wishlist', () => {
+  test('owner can add, read and remove', async () => {
+    const ref = wishRef(alice(), 'alice', 'top-white-basic-tee');
+    await assertSucceeds(setDoc(ref, wish('alice', 'top-white-basic-tee')));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/styleBoxWishlist')));
+    await assertSucceeds(updateDoc(ref, { updatedAt: now + 5 }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('signed-out users and other users are refused', async () => {
+    await assertSucceeds(setDoc(wishRef(alice(), 'alice', 'acc-belt'), wish('alice', 'acc-belt')));
+    await assertFails(getDoc(wishRef(anon(), 'alice', 'acc-belt')));
+    await assertFails(setDoc(wishRef(anon(), 'alice', 'acc-bag'), wish('alice', 'acc-bag')));
+    await assertFails(getDoc(wishRef(bob(), 'alice', 'acc-belt')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/styleBoxWishlist')));
+    await assertFails(setDoc(wishRef(bob(), 'alice', 'acc-bag'), wish('alice', 'acc-bag')));
+    await assertFails(setDoc(wishRef(bob(), 'alice', 'acc-bag'), wish('bob', 'acc-bag')));
+    await assertFails(deleteDoc(wishRef(bob(), 'alice', 'acc-belt')));
+  });
+
+  test('invalid fields and identities are rejected', async () => {
+    const id = 'shoe-loafer';
+    const ref = wishRef(alice(), 'alice', id);
+    for (const bad of [
+      wish('bob', id),                       // foreign owner
+      wish('alice', 'shoe-classic'),         // templateId ≠ document
+      wish('alice', id, { createdAt: 'x' }),
+      wish('alice', id, { updatedAt: now - 1 }),
+      wish('alice', id, { price: 100 }),     // unknown field
+    ]) {
+      await assertFails(setDoc(ref, bad));
+    }
+    await assertFails(setDoc(wishRef(alice(), 'alice', 'Bad_ID!'), wish('alice', 'Bad_ID!')));
+    await assertSucceeds(setDoc(ref, wish('alice', id)));
+    // Immutable after creation.
+    await assertFails(updateDoc(ref, { ownerId: 'bob' }));
+    await assertFails(updateDoc(ref, { templateId: 'shoe-classic' }));
+    await assertFails(updateDoc(ref, { createdAt: now + 1, updatedAt: now + 1 }));
+  });
+});
+
+describe('style box: feedback', () => {
+  test('hide and restore', async () => {
+    const ref = feedbackRef(alice(), 'alice', 'outer-raincoat');
+    await assertSucceeds(setDoc(ref, feedback('alice', 'outer-raincoat')));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('"already owned" links only to the user\'s own garment', async () => {
+    const id = 'top-white-basic-tee';
+    const ref = feedbackRef(alice(), 'alice', id);
+    await assertSucceeds(setDoc(ref, feedback('alice', id,
+      { feedbackType: 'alreadyOwned', linkedClothingItemId: 'top1' })));
+    await assertSucceeds(updateDoc(ref, { linkedClothingItemId: null, updatedAt: now + 3 }));
+    // Missing garment, another user's garment, hidden + link.
+    await assertFails(updateDoc(ref, { linkedClothingItemId: 'ghost', updatedAt: now + 4 }));
+    await assertFails(updateDoc(ref, { linkedClothingItemId: 'bobtop', updatedAt: now + 4 }));
+    await assertFails(setDoc(feedbackRef(alice(), 'alice', 'acc-bag'), feedback('alice', 'acc-bag',
+      { feedbackType: 'notInterested', linkedClothingItemId: 'top1' })));
+  });
+
+  test('invalid feedback is rejected', async () => {
+    const id = 'acc-scarf';
+    const ref = feedbackRef(alice(), 'alice', id);
+    for (const bad of [
+      feedback('alice', id, { feedbackType: 'love' }),
+      feedback('bob', id),
+      feedback('alice', 'acc-belt'),
+      feedback('alice', id, { linkedClothingItemId: 42, feedbackType: 'alreadyOwned' }),
+      feedback('alice', id, { score: 99 }),
+    ]) {
+      await assertFails(setDoc(ref, bad));
+    }
+    const { linkedClothingItemId, ...withoutLink } = feedback('alice', id);
+    await assertFails(setDoc(ref, withoutLink));
+    await assertFails(setDoc(feedbackRef(bob(), 'alice', id), feedback('alice', id)));
+    await assertFails(getDoc(feedbackRef(bob(), 'alice', id)));
+    await assertFails(getDoc(feedbackRef(anon(), 'alice', id)));
+  });
+
+  test('feedback and wishlist removal in one write', async () => {
+    const id = 'shoe-white-sneaker';
+    const db = alice();
+    await assertSucceeds(setDoc(wishRef(db, 'alice', id), wish('alice', id)));
+    const batch = writeBatch(db);
+    batch.set(feedbackRef(db, 'alice', id), feedback('alice', id,
+      { feedbackType: 'alreadyOwned', linkedClothingItemId: 'shoe1' }));
+    batch.delete(wishRef(db, 'alice', id));
+    await assertSucceeds(batch.commit());
+    assert.equal((await getDoc(wishRef(db, 'alice', id))).exists(), false);
+  });
+
+  test('earlier collections keep their rules', async () => {
+    // Stil Kutusu adds no path into garments, outfits or history.
+    await assertFails(setDoc(doc(alice(), 'users/alice/styleBoxCache/x'), { a: 1 }));
+    // A virtual candidate ID can never become a garment, even when the
+    // document is otherwise valid.
+    const virtualId = 'stylebox-candidate:top-polo';
+    await assertFails(setDoc(doc(alice(), `users/alice/wardrobeItems/${virtualId}`),
+      garment('alice', virtualId, 'tops')));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/wardrobeItems/real-polo'),
+      garment('alice', 'real-polo', 'tops')));
+  });
+});

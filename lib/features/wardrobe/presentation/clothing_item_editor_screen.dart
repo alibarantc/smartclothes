@@ -30,7 +30,17 @@ class ClothingItemEditorScreen extends StatefulWidget {
     this.existing,
     this.pickPhoto,
     this.wearHistoryController,
+    this.prefill,
+    this.onSaved,
   });
+
+  /// Suggested values for a NEW garment (e.g. from Stil Kutusu). Only the
+  /// descriptive fields are copied; nothing is saved until the user taps
+  /// save. Ignored when [existing] is set.
+  final ClothingItem? prefill;
+
+  /// Called with the stored garment right after a successful save.
+  final ValueChanged<ClothingItem>? onSaved;
 
   /// Usage section and single-item "Bugün Giydim" for existing garments.
   /// Defaults to [WearHistoryController.instance].
@@ -80,21 +90,23 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
   void initState() {
     super.initState();
     final old = widget.existing;
-    _nameController = TextEditingController(text: old?.name ?? '');
-    _colorController = TextEditingController(text: old?.color ?? '');
+    // Field values: the stored garment, or suggested values for a new one.
+    final seed = old ?? widget.prefill;
+    _nameController = TextEditingController(text: seed?.name ?? '');
+    _colorController = TextEditingController(text: seed?.color ?? '');
     _brandController = TextEditingController(text: old?.brand ?? '');
     _notesController = TextEditingController(text: old?.notes ?? '');
-    _category = old?.category ?? ClothingCategory.tops;
-    _seasons = {...?old?.seasons};
-    _occasions = {...?old?.occasions};
+    _category = seed?.category ?? ClothingCategory.tops;
+    _seasons = {...?seed?.seasons};
+    _occasions = {...?seed?.occasions};
     _isFavorite = old?.isFavorite ?? false;
     _laundryStatus = old?.laundryStatus ?? LaundryStatus.clean;
-    _styles = {...?old?.styles};
-    _subtype = old?.validSubtype;
-    _warmthLevel = old?.warmthLevel;
-    _isWaterproof = old?.isWaterproof;
-    _isWindproof = old?.isWindproof;
-    _isBreathable = old?.isBreathable;
+    _styles = {...?seed?.styles};
+    _subtype = seed?.validSubtype;
+    _warmthLevel = seed?.warmthLevel;
+    _isWaterproof = seed?.isWaterproof;
+    _isWindproof = seed?.isWindproof;
+    _isBreathable = seed?.isBreathable;
     if (old?.photoPath != null) {
       _existingPhoto = widget.images.read(
         ownerId: widget.ownerId, itemId: old!.id,
@@ -250,6 +262,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
           // Metadata has been saved; orphan cleanup can be retried on delete.
         }
       }
+      widget.onSaved?.call(garment);
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
       // Only a newly created record can safely be rolled back; replacement

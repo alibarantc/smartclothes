@@ -15,6 +15,7 @@ import 'package:smartclothes/features/saved_outfits/repositories/saved_outfit_re
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_labels.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
+import 'package:smartclothes/features/style_box/presentation/style_box_screen.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
 import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
 import 'package:smartclothes/features/wear_history/models/wear_history_entry.dart';
@@ -489,6 +490,14 @@ class _OutfitsScreenState extends State<OutfitsScreen>
         title: const Text('Kombinlerim'),
         centerTitle: false,
         actions: [
+          IconButton(
+            key: const ValueKey('open-style-box'),
+            tooltip: 'Stil Kutusu',
+            icon: const Icon(Icons.inventory_2_outlined),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => StyleBoxScreen(images: _images),
+            )),
+          ),
           IconButton(
             key: const ValueKey('open-wear-history'),
             tooltip: 'Kullanım Geçmişi',

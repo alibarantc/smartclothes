@@ -33,7 +33,32 @@ class OutfitRecommendationService {
     WearUsageContext? usage,
   }) {
     if (limit <= 0) return <SuggestedOutfit>[];
+    return selectTop(
+      buildAll(
+        ownerId: ownerId,
+        wardrobe: wardrobe,
+        season: season,
+        occasion: occasion,
+        personalization: personalization,
+        weather: weather,
+        usage: usage,
+      ),
+      limit,
+    );
+  }
 
+  /// Every valid, unique combination of the owner's clean garments, scored
+  /// but not limited (top + bottom + shoes, or dress + shoes, with an
+  /// optional layer). [recommend] takes the best [defaultLimit] of these.
+  List<SuggestedOutfit> buildAll({
+    required String ownerId,
+    required Iterable<ClothingItem> wardrobe,
+    ClothingSeason? season,
+    ClothingOccasion? occasion,
+    OutfitPersonalization personalization = const OutfitPersonalization(),
+    WeatherContext? weather,
+    WearUsageContext? usage,
+  }) {
     final allowed = _laundry.eligibleForOutfits(wardrobe)
         .where((item) => item.ownerId == ownerId)
         .where((item) => season == null ||
@@ -165,12 +190,34 @@ class OutfitRecommendationService {
       }
     }
 
-    suggestions.sort((a, b) {
-      final result = b.score.compareTo(a.score);
-      return result != 0 ? result : a.id.compareTo(b.id);
-    });
-    return List<SuggestedOutfit>.unmodifiable(suggestions.take(limit));
+    return suggestions;
   }
+
+  /// Highest score first; equal scores by ID, so the order is stable.
+  static List<SuggestedOutfit> selectTop(
+      List<SuggestedOutfit> suggestions, int limit) {
+    final sorted = [...suggestions]..sort((a, b) {
+        final result = b.score.compareTo(a.score);
+        return result != 0 ? result : a.id.compareTo(b.id);
+      });
+    return List<SuggestedOutfit>.unmodifiable(sorted.take(limit));
+  }
+
+  /// The engine's base score for [items] (no season/occasion filter,
+  /// weather or usage), used to rank outfit previews elsewhere.
+  int scoreOutfit(
+    List<ClothingItem> items, {
+    OutfitPersonalization personalization = const OutfitPersonalization(),
+  }) =>
+      _score(items, personalization: personalization);
+
+  /// Whether [color] is one of the engine's neutral colors.
+  static bool isNeutralColor(String color) =>
+      _neutralColors.contains(color.trim().toLowerCase());
+
+  /// At most one non-neutral color among [items].
+  static bool isNeutralOrMatching(List<ClothingItem> items) =>
+      _neutralOrMatchingColors(items);
 
   int _score(
     List<ClothingItem> items, {
@@ -203,7 +250,10 @@ class OutfitRecommendationService {
     'lacivert', 'kahverengi', 'antrasit', 'füme', 'taş',
   };
 
-  bool _neutralOrMatching(List<ClothingItem> items) {
+  bool _neutralOrMatching(List<ClothingItem> items) =>
+      _neutralOrMatchingColors(items);
+
+  static bool _neutralOrMatchingColors(List<ClothingItem> items) {
     final colors = items
         .map((item) => item.color.trim().toLowerCase())
         .where((color) => color.isNotEmpty)
