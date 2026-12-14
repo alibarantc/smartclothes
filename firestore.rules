@@ -18,7 +18,9 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'category', 'color', 'seasons',
           'occasions', 'brand', 'notes', 'photoPath', 'isFavorite',
-          'laundryStatus', 'styles', 'createdAt', 'updatedAt'
+          'laundryStatus', 'styles', 'subtype', 'warmthLevel',
+          'isWaterproof', 'isWindproof', 'isBreathable',
+          'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
         && data.id == itemId
@@ -48,6 +50,22 @@ service cloud.firestore {
             (data.styles is list && data.styles.hasOnly([
               'minimal', 'classic', 'streetwear', 'casual', 'sporty', 'elegant'
             ])))
+        // Optional weather metadata (Commit #14). Absent or null = unknown.
+        && (!data.keys().hasAny(['subtype']) || data.subtype == null ||
+            data.subtype in [
+              'tshirt', 'shirt', 'sweater', 'sweatshirt',
+              'coat', 'jacket', 'raincoat',
+              'boots', 'sneakers', 'sandals', 'classicShoes'
+            ])
+        && (!data.keys().hasAny(['warmthLevel']) || data.warmthLevel == null ||
+            (data.warmthLevel is int &&
+             data.warmthLevel >= 1 && data.warmthLevel <= 5))
+        && (!data.keys().hasAny(['isWaterproof']) ||
+            data.isWaterproof == null || data.isWaterproof is bool)
+        && (!data.keys().hasAny(['isWindproof']) ||
+            data.isWindproof == null || data.isWindproof is bool)
+        && (!data.keys().hasAny(['isBreathable']) ||
+            data.isBreathable == null || data.isBreathable is bool)
         && data.createdAt is int && data.createdAt >= 0
         && data.updatedAt is int && data.updatedAt >= data.createdAt;
     }

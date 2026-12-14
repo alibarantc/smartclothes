@@ -12,6 +12,8 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Bulunduğun yerin hava durumunu gösterip kombinlerini havaya göre sıralamak için konumun yalnızca uygulama açıkken kullanılır. Arka planda takip edilmez; istersen konum vermeden şehir seçebilirsin.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Gardırobuna kıyafet fotoğrafı ekleyebilmen için fotoğraf arşivine erişim gerekir.</string>
 	<key>CFBundleName</key>

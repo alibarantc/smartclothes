@@ -46,3 +46,29 @@ extension LaundryStatusLabel on LaundryStatus {
         LaundryStatus.dirty => 'Kirli',
       };
 }
+
+extension ClothingSubtypeLabel on ClothingSubtype {
+  String get label => switch (this) {
+        ClothingSubtype.tshirt => 'Tişört',
+        ClothingSubtype.shirt => 'Gömlek',
+        ClothingSubtype.sweater => 'Kazak',
+        ClothingSubtype.sweatshirt => 'Sweatshirt',
+        ClothingSubtype.coat => 'Mont / Kaban',
+        ClothingSubtype.jacket => 'Ceket',
+        ClothingSubtype.raincoat => 'Yağmurluk',
+        ClothingSubtype.boots => 'Bot',
+        ClothingSubtype.sneakers => 'Spor ayakkabı',
+        ClothingSubtype.sandals => 'Sandalet / açık ayakkabı',
+        ClothingSubtype.classicShoes => 'Klasik ayakkabı',
+      };
+}
+
+/// Turkish label for a 1–5 warmth level.
+String warmthLevelLabel(int level) => switch (level) {
+      1 => 'Çok ince',
+      2 => 'İnce',
+      3 => 'Orta',
+      4 => 'Kalın',
+      5 => 'Çok kalın',
+      _ => 'Bilinmiyor',
+    };
