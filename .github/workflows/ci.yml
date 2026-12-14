@@ -4,7 +4,8 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    # Stacked feature PRs (e.g. #15 on top of #14) are checked too.
+    branches: [ main, 'feature/**' ]
 
 jobs:
   flutter-analyze-test:
@@ -36,6 +37,35 @@ jobs:
 
       - name: Run tests
         run: flutter test --reporter=compact
+
+  firestore-rules:
+    name: Firestore Rules (Emulator)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: firestore-tests/package-lock.json
+
+      - name: Set up Java (Firestore emulator)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install test dependencies
+        working-directory: firestore-tests
+        run: npm ci
+
+      - name: Run security rules tests on the emulator
+        working-directory: firestore-tests
+        run: npm test
 
   android-debug-build:
     name: Android Debug Build

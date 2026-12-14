@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
+import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_controller.dart';
+import 'package:smartclothes/features/saved_outfits/presentation/home_saved_outfits_section.dart';
 import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
 import 'package:smartclothes/features/weather/presentation/weather_card.dart';
 
@@ -12,6 +14,7 @@ class HomeScreen extends StatelessWidget {
     super.key,
     this.onNavigateToTab,
     this.weatherController,
+    this.savedOutfitsController,
   });
 
   /// Optional callback to navigate to a specific tab index in the main shell.
@@ -20,6 +23,10 @@ class HomeScreen extends StatelessWidget {
   /// Weather state shared with the outfit screen; defaults to the app-wide
   /// [WeatherController.instance].
   final WeatherController? weatherController;
+
+  /// Saved outfits shared with the Kombinler tab; defaults to
+  /// [SavedOutfitsController.instance].
+  final SavedOutfitsController? savedOutfitsController;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +123,18 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // 3. Günlük Kombin Önerisi Placeholder Alanı
+              // 3. Kaydedilen Kombinler (yalnızca oturum varken görünür)
+              HomeSavedOutfitsSection(
+                controller: savedOutfitsController,
+                onOpenOutfitsTab: (tab) {
+                  (savedOutfitsController ?? SavedOutfitsController.instance)
+                      .requestedTab
+                      .value = tab;
+                  onNavigateToTab?.call(2);
+                },
+              ),
+
+              // 4. Günlük Kombin Önerisi Placeholder Alanı
               const SmartSectionHeader(
                 title: 'Günün Kombin Önerisi',
                 subtitle: 'Sana özel kişiselleştirilmiş kombin',
@@ -178,7 +196,7 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // 4. Hızlı Erişim Kartları
+              // 5. Hızlı Erişim Kartları
               const SmartSectionHeader(
                 title: 'Hızlı Erişim',
                 subtitle: 'Dolabına ve kombinlerine hızlıca göz at',
@@ -265,7 +283,7 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // 5. Stil Kutusu Önizleme Alanı
+              // 6. Stil Kutusu Önizleme Alanı
               const SmartSectionHeader(
                 title: 'Stil Kutusu',
                 subtitle: 'Dönemsel stil ve trend paketleri',

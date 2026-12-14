@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Only authenticated owners can access their own wardrobe metadata.
-// Other app collections remain closed until their feature is implemented.
+// Saved outfits are owner-scoped too. Other collections stay closed.
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(userId) {
@@ -75,6 +75,169 @@ service cloud.firestore {
       allow create, update: if isOwner(userId) &&
         validWardrobeItem(userId, itemId);
       allow delete: if isOwner(userId);
+    }
+
+    // ---------------------------------------------------------------------
+    // Saved outfits (Commit #15)
+    //
+    // users/{uid}/savedOutfits/{outfitId}
+    // users/{uid}/savedOutfitKeys/fp-{fingerprint}  { outfitId }
+    //
+    // The key document makes "same garments = same outfit" a server-side
+    // guarantee: its ID is the sorted garment IDs, both documents must be
+    // written together, and a document can only be created once.
+    //
+    // Document access budget (Firestore allows 10 calls per document and 20
+    // per transaction): an outfit holds at most 8 garments, each checked
+    // with exists(), plus one getAfter() for its key = 9 calls. The key
+    // document needs one getAfter() of the outfit. Ownership is re-checked
+    // only when the garment list changes, so renaming or (un)favouriting an
+    // outfit with a deleted garment keeps working.
+    // ---------------------------------------------------------------------
+
+    function garmentPath(userId, itemId) {
+      return /databases/$(database)/documents/users/$(userId)/wardrobeItems/$(itemId);
+    }
+
+    function outfitPath(userId, outfitId) {
+      return /databases/$(database)/documents/users/$(userId)/savedOutfits/$(outfitId);
+    }
+
+    function keyPath(userId, fingerprint) {
+      return /databases/$(database)/documents/users/$(userId)/savedOutfitKeys/$('fp-' + fingerprint);
+    }
+
+    function ownsGarmentAt(userId, ids, index) {
+      return ids.size() <= index || exists(garmentPath(userId, ids[index]));
+    }
+
+    // Every referenced garment exists in the owner's own wardrobe.
+    function ownsAllGarments(userId, ids) {
+      return ownsGarmentAt(userId, ids, 0) && ownsGarmentAt(userId, ids, 1)
+        && ownsGarmentAt(userId, ids, 2) && ownsGarmentAt(userId, ids, 3)
+        && ownsGarmentAt(userId, ids, 4) && ownsGarmentAt(userId, ids, 5)
+        && ownsGarmentAt(userId, ids, 6) && ownsGarmentAt(userId, ids, 7);
+    }
+
+    function sortedAt(parts, index) {
+      return parts.size() <= index + 1 || parts[index] < parts[index + 1];
+    }
+
+    // The fingerprint is exactly the garment IDs in ascending order, so two
+    // outfits with the same garments always share one key document.
+    function validFingerprint(data) {
+      let ids = data.clothingItemIds;
+      let parts = data.fingerprint.split('[.]');
+      return parts.size() == ids.size()
+        && parts.toSet() == ids.toSet()
+        && sortedAt(parts, 0) && sortedAt(parts, 1) && sortedAt(parts, 2)
+        && sortedAt(parts, 3) && sortedAt(parts, 4) && sortedAt(parts, 5)
+        && sortedAt(parts, 6);
+    }
+
+    function validSavedOutfit(userId, outfitId) {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'clothingItemIds', 'fingerprint',
+          'isFavorite', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'clothingItemIds', 'fingerprint',
+          'isFavorite', 'source', 'notes', 'occasion', 'season',
+          'revision', 'createdAt', 'updatedAt'
+        ])
+        && data.id == outfitId
+        && data.ownerId == userId
+        && data.name is string
+        && data.name.trim().size() > 0 && data.name.size() <= 60
+        && data.clothingItemIds is list
+        && data.clothingItemIds.size() >= 2
+        && data.clothingItemIds.size() <= 8
+        && data.clothingItemIds.toSet().size() == data.clothingItemIds.size()
+        && data.fingerprint is string
+        && data.fingerprint.size() <= 1100
+        && validFingerprint(data)
+        && data.isFavorite is bool
+        && data.source in ['manual', 'recommended']
+        && (!data.keys().hasAny(['notes']) || data.notes == null ||
+            (data.notes is string && data.notes.size() <= 500))
+        && (!data.keys().hasAny(['occasion']) || data.occasion == null ||
+            data.occasion in ['everyday', 'work', 'formal', 'sport', 'travel'])
+        && (!data.keys().hasAny(['season']) || data.season == null ||
+            data.season in ['spring', 'summer', 'autumn', 'winter'])
+        && (!data.keys().hasAny(['revision']) ||
+            (data.revision is int && data.revision >= 0))
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    // Revision of a stored outfit; records from before Commit #16 have none.
+    function outfitRevision(data) {
+      return data.get('revision', 0);
+    }
+
+    // The outfit's key document (after this write) points at this outfit.
+    function keyClaimedBy(userId, outfitId) {
+      return getAfter(keyPath(userId, request.resource.data.fingerprint))
+        .data.outfitId == outfitId;
+    }
+
+    match /users/{userId}/savedOutfits/{outfitId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && validSavedOutfit(userId, outfitId)
+        && outfitRevision(request.resource.data) == 0
+        && ownsAllGarments(userId, request.resource.data.clothingItemIds)
+        && keyClaimedBy(userId, outfitId);
+
+      // Optimistic concurrency: every update is based on the stored
+      // revision and increments it by exactly one, so a write prepared from
+      // an outdated copy is rejected instead of overwriting newer changes.
+      // When the garments change, the old key must be removed in the same
+      // write (8 exists + 1 getAfter + 1 existsAfter = 10 calls, the limit).
+      allow update: if isOwner(userId)
+        && validSavedOutfit(userId, outfitId)
+        && outfitRevision(request.resource.data)
+             == outfitRevision(resource.data) + 1
+        // ownerId, id, source and creation date never change.
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.source == resource.data.source
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (request.resource.data.clothingItemIds.toSet()
+              == resource.data.clothingItemIds.toSet()
+            || (ownsAllGarments(userId, request.resource.data.clothingItemIds)
+                && keyClaimedBy(userId, outfitId)
+                && !existsAfter(keyPath(userId, resource.data.fingerprint))));
+
+      // The outfit and its key are removed together (atomically), so no
+      // orphaned key can block saving these garments again. Deleting an
+      // outfit never touches garments or photos.
+      allow delete: if isOwner(userId)
+        && (!resource.data.keys().hasAny(['fingerprint'])
+            || !existsAfter(keyPath(userId, resource.data.fingerprint)));
+    }
+
+    match /users/{userId}/savedOutfitKeys/{keyId} {
+      allow get, list: if isOwner(userId);
+
+      // Created once, together with the outfit that carries this fingerprint.
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['outfitId'])
+        && request.resource.data.outfitId is string
+        && keyId == 'fp-' + getAfter(
+             outfitPath(userId, request.resource.data.outfitId)
+           ).data.fingerprint;
+
+      // A key can never be moved to another outfit.
+      allow update: if false;
+
+      // Only removable once no outfit uses this fingerprint any more.
+      allow delete: if isOwner(userId)
+        && (!existsAfter(outfitPath(userId, resource.data.outfitId))
+            || 'fp-' + getAfter(outfitPath(userId, resource.data.outfitId))
+                 .data.fingerprint != keyId);
     }
 
     match /{document=**} {
