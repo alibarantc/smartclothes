@@ -69,6 +69,7 @@ class StyleBoxWishlistEntry {
     required this.templateId,
     required this.createdAt,
     required this.updatedAt,
+    this.status = 'wishlist',
   });
 
   final String ownerId;
@@ -76,12 +77,41 @@ class StyleBoxWishlistEntry {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// Shopping status (Commit #18): wishlist, researching, purchased,
+  /// dropped. #17 records have none and count as `wishlist`.
+  final String status;
+
+  /// Still wanted (shown as "in the wishlist" in Stil Kutusu).
+  bool get isActive => status == 'wishlist' || status == 'researching';
+
   Map<String, Object?> toJson() => {
         'ownerId': ownerId,
         'templateId': templateId,
         'createdAt': createdAt.millisecondsSinceEpoch,
         'updatedAt': updatedAt.millisecondsSinceEpoch,
       };
+
+  /// Fields added by the shopping list (Commit #18).
+  static const List<String> shoppingFields = [
+    'targetPriceMinor',
+    'actualPriceMinor',
+    'notes',
+    'preferredSize',
+    'preferredBrand',
+    'preferredRetailerId',
+    'linkedClothingItemId',
+    'purchasedAt',
+  ];
+
+  /// Whether a stored entry has no shopping data, so Stil Kutusu may
+  /// remove it (hide / "already owned") without losing anything.
+  static bool isPlainData(Map<String, dynamic> json) {
+    final status = json['status'];
+    final priority = json['priority'];
+    return (status == null || status == 'wishlist') &&
+        (priority == null || priority == 'normal') &&
+        shoppingFields.every((field) => json[field] == null);
+  }
 
   static StyleBoxWishlistEntry? tryParse(Map<String, dynamic>? json) {
     if (json == null) return null;
@@ -100,6 +130,13 @@ class StyleBoxWishlistEntry {
       templateId: template,
       createdAt: DateTime.fromMillisecondsSinceEpoch(created, isUtc: true),
       updatedAt: DateTime.fromMillisecondsSinceEpoch(updated, isUtc: true),
+      status: switch (json['status']) {
+        final String s
+            when const {'wishlist', 'researching', 'purchased', 'dropped'}
+                .contains(s) =>
+          s,
+        _ => 'wishlist',
+      },
     );
   }
 }

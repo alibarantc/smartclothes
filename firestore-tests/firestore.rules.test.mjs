@@ -864,3 +864,203 @@ describe('style box: feedback', () => {
       garment('alice', 'real-polo', 'tops')));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Alışveriş asistanı (Commit #18)
+// ---------------------------------------------------------------------------
+
+const shopItem = (uid, id, extra = {}) => ({
+  id,
+  ownerId: uid,
+  templateId: id.startsWith('manual-') ? null : id,
+  name: 'Beyaz basic tişört',
+  category: 'tops',
+  preferredColor: 'beyaz',
+  preferredSize: null,
+  preferredBrand: null,
+  preferredRetailerId: null,
+  targetPriceMinor: 45000,
+  actualPriceMinor: null,
+  currencyCode: 'TRY',
+  priority: 'normal',
+  status: 'wishlist',
+  notes: null,
+  linkedClothingItemId: null,
+  createdAt: now,
+  updatedAt: now,
+  purchasedAt: null,
+  ...extra,
+});
+const prefsRef = (db, uid, id = 'default') => doc(db, `users/${uid}/shoppingPreferences/${id}`);
+const budgetRef = (db, uid, month) => doc(db, `users/${uid}/shoppingBudgets/${month}`);
+const budget = (uid, month, extra = {}) => ({
+  ownerId: uid, month, limitMinor: 300000, currencyCode: 'TRY',
+  createdAt: now, updatedAt: now, ...extra,
+});
+const prefs = (uid, extra = {}) => ({
+  ownerId: uid,
+  preferredRetailerIds: ['trendyol'],
+  preferredBrands: [],
+  avoidedBrands: [],
+  department: 'unspecified',
+  topSize: 'M',
+  bottomSize: null,
+  shoeSize: '42',
+  preferredColors: [],
+  avoidedColors: [],
+  fit: null,
+  monthlyBudgetMinor: 250000,
+  maxItemPriceMinor: null,
+  currencyCode: 'TRY',
+  createdAt: now,
+  updatedAt: now,
+  ...extra,
+});
+
+describe('shopping: list items', () => {
+  test('signed-out and other users are refused', async () => {
+    const id = 'top-white-basic-tee';
+    await assertFails(setDoc(wishRef(anon(), 'alice', id), shopItem('alice', id)));
+    await assertFails(setDoc(wishRef(bob(), 'alice', id), shopItem('alice', id)));
+    await assertFails(setDoc(wishRef(bob(), 'alice', id), shopItem('bob', id)));
+    await assertSucceeds(setDoc(wishRef(alice(), 'alice', id), shopItem('alice', id)));
+    await assertFails(getDoc(wishRef(bob(), 'alice', id)));
+    await assertFails(updateDoc(wishRef(bob(), 'alice', id), { priority: 'high', updatedAt: now + 1 }));
+    await assertFails(deleteDoc(wishRef(bob(), 'alice', id)));
+  });
+
+  test('template and manual items with full shopping data', async () => {
+    const db = alice();
+    await assertSucceeds(setDoc(wishRef(db, 'alice', 'shoe-loafer'), shopItem('alice', 'shoe-loafer',
+      { priority: 'high', status: 'researching', preferredRetailerId: 'trendyol', notes: 'Kahve' })));
+    await assertSucceeds(setDoc(wishRef(db, 'alice', 'manual-abc123def'), shopItem('alice', 'manual-abc123def',
+      { name: 'Yağmur botu', category: 'shoes', targetPriceMinor: null })));
+    // Manual items need a name and a manual ID; template IDs must match.
+    await assertFails(setDoc(wishRef(db, 'alice', 'manual-xyz789abc'), shopItem('alice', 'manual-xyz789abc',
+      { name: null })));
+    await assertFails(setDoc(wishRef(db, 'alice', 'free-form'), shopItem('alice', 'free-form',
+      { templateId: null })));
+    await assertFails(setDoc(wishRef(db, 'alice', 'acc-belt'), shopItem('alice', 'acc-belt',
+      { templateId: 'acc-bag' })));
+    // Template ID can't change later.
+    await assertFails(updateDoc(wishRef(db, 'alice', 'shoe-loafer'), { templateId: null, updatedAt: now + 1 }));
+  });
+
+  test('negative, fractional or huge prices are rejected', async () => {
+    const id = 'acc-belt';
+    const ref = wishRef(alice(), 'alice', id);
+    for (const bad of [-1, 12.5, '450', 1000000001]) {
+      await assertFails(setDoc(ref, shopItem('alice', id, { targetPriceMinor: bad })));
+    }
+    await assertSucceeds(setDoc(ref, shopItem('alice', id, { targetPriceMinor: 0 })));
+  });
+
+  test('invalid currency, status or priority is rejected', async () => {
+    const id = 'acc-bag';
+    const ref = wishRef(alice(), 'alice', id);
+    for (const bad of [
+      { currencyCode: 'GBP' },
+      { currencyCode: 'try' },
+      { status: 'shipped' },
+      { priority: 'urgent' },
+      { category: 'hats' },
+      { trackingId: 'x' },        // unknown field
+      { notes: 'x'.repeat(501) },
+    ]) {
+      await assertFails(setDoc(ref, shopItem('alice', id, bad)));
+    }
+  });
+
+  test('purchases are consistent', async () => {
+    const id = 'top-white-basic-tee';
+    const ref = wishRef(alice(), 'alice', id);
+    await assertSucceeds(setDoc(ref, shopItem('alice', id)));
+    // Purchased needs a date; purchase data needs the purchased status.
+    await assertFails(updateDoc(ref, { status: 'purchased', updatedAt: now + 1 }));
+    await assertFails(updateDoc(ref, { actualPriceMinor: 40000, updatedAt: now + 1 }));
+    await assertFails(updateDoc(ref, { purchasedAt: now, updatedAt: now + 1 }));
+    await assertSucceeds(updateDoc(ref, {
+      status: 'purchased', actualPriceMinor: 42050, purchasedAt: now, updatedAt: now + 1,
+    }));
+    // Undo: back to the list without purchase data.
+    await assertFails(updateDoc(ref, { status: 'wishlist', updatedAt: now + 2 }));
+    await assertSucceeds(updateDoc(ref, {
+      status: 'wishlist', actualPriceMinor: null, purchasedAt: null, updatedAt: now + 2,
+    }));
+  });
+
+  test('only the user\'s own existing garment can be linked', async () => {
+    const id = 'top-white-basic-tee';
+    const ref = wishRef(alice(), 'alice', id);
+    const purchased = { status: 'purchased', actualPriceMinor: 30000, purchasedAt: now };
+    await assertSucceeds(setDoc(ref, shopItem('alice', id, purchased)));
+    await assertFails(updateDoc(ref, { linkedClothingItemId: 'ghost', updatedAt: now + 1 }));
+    await assertFails(updateDoc(ref, { linkedClothingItemId: 'bobtop', updatedAt: now + 1 }));
+    await assertFails(updateDoc(ref, { linkedClothingItemId: '../x', updatedAt: now + 1 }));
+    await assertSucceeds(updateDoc(ref, { linkedClothingItemId: 'top1', updatedAt: now + 1 }));
+    // Deleting the list record leaves the garment alone.
+    await assertSucceeds(deleteDoc(ref));
+    assert.equal((await getDoc(doc(alice(), 'users/alice/wardrobeItems/top1'))).exists(), true);
+  });
+
+  test('#17 wishlist records stay valid and can be upgraded', async () => {
+    const id = 'outer-raincoat';
+    const ref = wishRef(alice(), 'alice', id);
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(wishRef(context.firestore(), 'alice', id), wish('alice', id));
+    });
+    await assertSucceeds(getDoc(ref));
+    // Old shape is still writable (Stil Kutusu keeps working)…
+    await assertSucceeds(updateDoc(ref, { updatedAt: now + 1 }));
+    // …and gains shopping fields on first edit.
+    await assertSucceeds(updateDoc(ref, {
+      id, name: 'Yağmurluk', category: 'outerwear', status: 'wishlist',
+      priority: 'high', currencyCode: 'TRY', targetPriceMinor: 125050, updatedAt: now + 2,
+    }));
+    await assertFails(updateDoc(ref, { createdAt: now + 3, updatedAt: now + 3 }));
+  });
+
+  test('purchase history query is allowed for the owner only', async () => {
+    const q = (db) => collection(db, 'users/alice/styleBoxWishlist');
+    await assertSucceeds(getDocs(q(alice())));
+    await assertFails(getDocs(q(bob())));
+  });
+});
+
+describe('shopping: preferences and budgets', () => {
+  test('valid preferences only in users/{uid}/shoppingPreferences/default', async () => {
+    await assertSucceeds(setDoc(prefsRef(alice(), 'alice'), prefs('alice')));
+    await assertSucceeds(getDoc(prefsRef(alice(), 'alice')));
+    await assertFails(getDoc(prefsRef(bob(), 'alice')));
+    await assertFails(setDoc(prefsRef(alice(), 'alice', 'other'), prefs('alice')));
+    await assertFails(setDoc(prefsRef(bob(), 'alice'), prefs('bob')));
+    for (const bad of [
+      { department: 'kids' },
+      { fit: 'tight' },
+      { monthlyBudgetMinor: -5 },
+      { maxItemPriceMinor: 99.9 },
+      { currencyCode: 'BTC' },
+      { cardNumber: '4111' },     // no payment data
+      { topSize: 'X'.repeat(11) },
+      { preferredBrands: Array(21).fill('a') },
+    ]) {
+      await assertFails(setDoc(prefsRef(alice(), 'alice'), prefs('alice', bad)));
+    }
+  });
+
+  test('a valid monthly budget is stored per month', async () => {
+    await assertSucceeds(setDoc(budgetRef(alice(), 'alice', '2026-12'), budget('alice', '2026-12')));
+    await assertSucceeds(updateDoc(budgetRef(alice(), 'alice', '2026-12'),
+      { limitMinor: 0, updatedAt: now + 1 }));
+    await assertSucceeds(getDoc(budgetRef(alice(), 'alice', '2026-12')));
+    await assertFails(getDoc(budgetRef(bob(), 'alice', '2026-12')));
+    await assertFails(setDoc(budgetRef(alice(), 'alice', '2027-01'), budget('alice', '2026-12')));
+    await assertFails(setDoc(budgetRef(alice(), 'alice', '2027-13'), budget('alice', '2027-13')));
+    await assertFails(setDoc(budgetRef(alice(), 'alice', '2027-01'), budget('alice', '2027-01',
+      { limitMinor: -100 })));
+    await assertFails(setDoc(budgetRef(alice(), 'alice', '2027-01'), budget('alice', '2027-01',
+      { currencyCode: 'GBP' })));
+    await assertFails(setDoc(budgetRef(bob(), 'alice', '2027-01'), budget('alice', '2027-01')));
+    await assertSucceeds(deleteDoc(budgetRef(alice(), 'alice', '2026-12')));
+  });
+});

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
+import 'package:smartclothes/features/shopping/controllers/shopping_controller.dart';
+import 'package:smartclothes/features/shopping/presentation/retailer_selection_screen.dart';
+import 'package:smartclothes/features/shopping/services/shopping_link_service.dart';
 import 'package:smartclothes/features/style_box/controllers/style_box_controller.dart';
 import 'package:smartclothes/features/style_box/data/clothing_template_catalog.dart';
 import 'package:smartclothes/features/style_box/presentation/style_box_actions.dart';
@@ -19,7 +22,13 @@ class StyleBoxDetailScreen extends StatefulWidget {
     required this.templateId,
     this.images,
     this.wardrobeRepository,
+    this.shoppingController,
+    this.linkService = const ShoppingLinkService(),
   });
+
+  /// Defaults to [ShoppingController.instance].
+  final ShoppingController? shoppingController;
+  final ShoppingLinkService linkService;
 
   final StyleBoxController controller;
   final String templateId;
@@ -49,6 +58,19 @@ class _StyleBoxDetailScreenState extends State<StyleBoxDetailScreen> {
 
   void _onChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _searchStores(String templateId) {
+    final shopping = widget.shoppingController ?? ShoppingController.instance;
+    // Loads favourites, budget and target price; screen works meanwhile.
+    shopping.initialize(_controller.ownerId);
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => RetailerSelectionScreen(
+        controller: shopping,
+        templateId: templateId,
+        linkService: widget.linkService,
+      ),
+    ));
   }
 
   Future<void> _run(Future<void> Function() action, String success,
@@ -265,6 +287,13 @@ class _StyleBoxDetailScreenState extends State<StyleBoxDetailScreen> {
                 ]),
             ],
             const SizedBox(height: AppSpacing.lg),
+            FilledButton.tonalIcon(
+              key: const ValueKey('style-box-detail-shop'),
+              onPressed: () => _searchStores(template.id),
+              icon: const Icon(Icons.search),
+              label: const Text('Mağazalarda Ara'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             FilledButton.icon(
               key: const ValueKey('style-box-detail-add-garment'),
               onPressed: _busy

@@ -24,6 +24,8 @@ dependencies:
   # the fix for coarse-only location permission, which this app uses.
   geolocator_android: 4.6.1
   http: ^1.2.2
+  # Opens verified retailer search pages in the external browser.
+  url_launcher: ^6.3.0
 
 dev_dependencies:
   flutter_test:

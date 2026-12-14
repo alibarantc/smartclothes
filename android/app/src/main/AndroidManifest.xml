@@ -29,5 +29,14 @@
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
+    <!-- Android 11+ package visibility: lets url_launcher find a browser
+         for the verified HTTPS retailer pages (Stil Kutusu → Mağazalarda Ara). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
 </manifest>
 
