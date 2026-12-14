@@ -137,8 +137,14 @@ okunamadı").
 - Uygulama kapalıyken: `getNotificationAppLaunchDetails` başlangıçta okunur.
   Arka planda/açıkken: `onDidReceiveNotificationResponse`.
 - Dokunma `NotificationRouter`'da bekletilir; ana navigasyon oturum hazır
-  olduğunda onu alır, açık sayfaları kapatıp ilgili sekmeye geçer. Hesap
-  özeti uyuşmazsa veya 30 dakikadan uzun beklediyse yok sayılır.
+  olduğunda onu alır ve ilgili sekmeye geçer. Hesap özeti uyuşmazsa veya
+  30 dakikadan uzun beklediyse yok sayılır.
+- Ana navigasyonun üstünde başka bir sayfa açıksa (ör. kaydedilmemiş
+  değişiklikleri olan kıyafet düzenleyici) o sayfa **kapatılmaz**; kısa bir
+  bilgi gösterilir ve hedef, kullanıcı o sayfadan çıktığında açılır
+  (`appRouteObserver`, `didPopNext`). Önceki sürüm açık sayfaları
+  kapatıyordu; regresyon testi
+  `test/features/notifications/notification_routing_test.dart`.
 
 ## Bildirim içeriği ve hava durumu
 
