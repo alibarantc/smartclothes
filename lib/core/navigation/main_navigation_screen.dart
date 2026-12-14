@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:smartclothes/core/navigation/app_route_observer.dart';
+import 'package:smartclothes/core/navigation/unsaved_changes_guard.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/notifications/models/reminder_kind.dart';
 import 'package:smartclothes/features/notifications/services/notification_router.dart';
@@ -32,8 +32,7 @@ class MainNavigationScreen extends StatefulWidget {
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen>
-    with RouteAware {
+class _MainNavigationScreenState extends State<MainNavigationScreen> {
   late int _currentIndex;
   late final List<Widget> _screens;
   late final NotificationRouter _router =
@@ -60,32 +59,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) => _onNotification());
   }
 
-  ModalRoute<void>? _route;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final route = ModalRoute.of(context);
-    if (route != _route) {
-      if (_route != null) appRouteObserver.unsubscribe(this);
-      _route = route;
-      if (route != null) appRouteObserver.subscribe(this, route);
-    }
-  }
-
-  /// Back on top (an editor or detail screen was closed): open a target
-  /// that waited meanwhile.
-  @override
-  void didPopNext() => _onNotification();
-
   @override
   void dispose() {
-    if (_route != null) appRouteObserver.unsubscribe(this);
     _router.removeListener(_onNotification);
     super.dispose();
   }
-
-  bool _deferNoticeShown = false;
 
   String? get _owner {
     if (widget.ownerId != null) return widget.ownerId;
@@ -99,23 +77,41 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
     if (!mounted) return;
     final owner = _owner;
     if (owner == null || _router.pending == null) return;
-    // Another screen (possibly an editor with unsaved input) is open on
-    // top: never close it. The target opens when the user comes back here.
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) {
-      if (!_deferNoticeShown) {
-        _deferNoticeShown = true;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-          key: ValueKey('notification-deferred'),
-          content: Text('Bildirimdeki ekran, açık sayfadan çıktığında '
-              'açılacak.'),
-        ));
-      }
-      return;
-    }
-    _deferNoticeShown = false;
+    if (_openingNotification) return; // one confirmation at a time
+    // Foreign or stale taps are dropped before anything is asked.
     final target = _router.takeFor(owner);
     if (target == null) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      _leaveScreensFor(target, route);
+      return;
+    }
+    _open(target);
+  }
+
+  bool _openingNotification = false;
+
+  /// Screens are open above the tabs: editors with unsaved input ask with
+  /// their own exit confirmation. Keeping the edit drops the target;
+  /// leaving closes the screens and opens it. Taps arriving meanwhile only
+  /// update the target (no second dialog).
+  Future<void> _leaveScreensFor(
+      NotificationTarget first, ModalRoute<dynamic> route) async {
+    _openingNotification = true;
+    try {
+      final leave = await UnsavedChangesGuard.confirmLeavingAbove(route);
+      if (!mounted) return;
+      final owner = _owner;
+      final latest = owner == null ? null : _router.takeFor(owner);
+      if (!leave) return; // keep editing; the notification is dropped
+      Navigator.of(context).popUntil((r) => r == route);
+      _open(latest ?? first);
+    } finally {
+      _openingNotification = false;
+    }
+  }
+
+  void _open(NotificationTarget target) {
     switch (target) {
       case NotificationTarget.outfits:
         _onDestinationSelected(2);

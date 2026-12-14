@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:smartclothes/core/navigation/unsaved_changes_guard.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
@@ -63,7 +64,8 @@ class ClothingItemEditorScreen extends StatefulWidget {
       _ClothingItemEditorScreenState();
 }
 
-class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
+class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen>
+    with UnsavedChangesGuard {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameController;
   late final TextEditingController _colorController;
@@ -119,7 +121,57 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
       );
     }
     if (old != null) _wear.addGarmentListener(_onGarmentsChanged);
+    _initialSignature = _signature();
+    _initialLaundry = _laundryStatus;
+    for (final controller in [
+      _nameController,
+      _colorController,
+      _brandController,
+      _notesController,
+    ]) {
+      controller.addListener(_onTextEdited);
+    }
   }
+
+  late String _initialSignature;
+  late LaundryStatus _initialLaundry;
+  bool _textDirty = false;
+
+  /// Keeps the back-button guard (PopScope.canPop) in step with typing.
+  void _onTextEdited() {
+    final dirty = hasUnsavedChanges;
+    if (dirty != _textDirty && mounted) setState(() => _textDirty = dirty);
+  }
+
+  /// Every editable value except laundry (which may follow wears).
+  String _signature() => [
+        _nameController.text.trim(),
+        _colorController.text.trim(),
+        _brandController.text.trim(),
+        _notesController.text.trim(),
+        _category.name,
+        (_seasons.map((e) => e.name).toList()..sort()).join(','),
+        (_occasions.map((e) => e.name).toList()..sort()).join(','),
+        (_styles.map((e) => e.name).toList()..sort()).join(','),
+        _isFavorite,
+        _subtype?.name,
+        _warmthLevel,
+        _isWaterproof,
+        _isWindproof,
+        _isBreathable,
+      ].join('|');
+
+  @override
+  bool get hasUnsavedChanges =>
+      !_saving &&
+      (_newPhoto != null ||
+          _removePhoto ||
+          _laundryStatus != _initialLaundry ||
+          _signature() != _initialSignature);
+
+  @override
+  Future<bool> confirmDiscard() => confirmDiscardChanges(context,
+      discardKey: const ValueKey('discard-garment-changes'));
 
   /// A wear (or undo) changed this garment: take the new counters, and the
   /// new laundry state unless the user already changed the switch here.
@@ -131,6 +183,10 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
       setState(() {
         if (_laundryStatus == base.laundryStatus) {
           _laundryStatus = item.laundryStatus;
+          // Followed a wear, not a user change.
+          if (_initialLaundry == base.laundryStatus) {
+            _initialLaundry = item.laundryStatus;
+          }
         }
         _base = item;
       });
@@ -409,7 +465,16 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Scaffold(
+    // Leaving with unsaved input asks first (back button, gesture, and
+    // routes closed for a notification).
+    return PopScope(
+      canPop: !hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await confirmDiscard() && mounted) navigator.pop();
+      },
+      child: Scaffold(
       appBar: AppBar(title: Text(widget.existing == null
           ? 'Kıyafet Ekle' : 'Kıyafeti Düzenle')),
       body: SafeArea(
@@ -627,6 +692,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 }

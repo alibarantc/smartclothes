@@ -87,9 +87,9 @@ ile devam eder. En küçük yazı stili 11 sp'ye çıkarıldı.
 - Klavye açıkken (280 dp) kıyafet düzenleyicide kaydet butonuna
   kaydırılabilir.
 
-Bildirimden açılan hedefler korunur; açık bir düzenleyici varken gelen
-bildirim artık sayfayı kapatmaz (ayrı düzeltme commit'i ve
-`notification_routing_test.dart`).
+Bildirimden açılan hedefler korunur; açık bir düzenleyicide kaydedilmemiş
+değişiklik varsa bildirim önce düzenleyicinin kendi çıkış onayını sorar
+(`notification_unsaved_edits_test.dart`, `notification_routing_test.dart`).
 
 ## Ekran görüntüleri
 

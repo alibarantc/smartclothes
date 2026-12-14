@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
-import 'package:smartclothes/core/navigation/app_route_observer.dart';
 import 'package:smartclothes/core/theme/app_theme.dart';
 import 'package:smartclothes/features/auth/presentation/auth_gate.dart';
 
@@ -16,7 +15,6 @@ class SmartClothesApp extends StatelessWidget {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
-      navigatorObservers: [appRouteObserver],
       home: const AuthGate(),
     );
   }

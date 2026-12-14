@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smartclothes/core/navigation/unsaved_changes_guard.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_controller.dart';
 import 'package:smartclothes/features/saved_outfits/models/saved_outfit.dart';
@@ -30,7 +31,8 @@ class CreateOutfitScreen extends StatefulWidget {
   State<CreateOutfitScreen> createState() => _CreateOutfitScreenState();
 }
 
-class _CreateOutfitScreenState extends State<CreateOutfitScreen> {
+class _CreateOutfitScreenState extends State<CreateOutfitScreen>
+    with UnsavedChangesGuard {
   static const _composition = OutfitComposition();
 
   /// Categories offered as filters, in the order of a typical outfit.
@@ -111,6 +113,12 @@ class _CreateOutfitScreenState extends State<CreateOutfitScreen> {
     return SavedOutfit.fingerprintOf(existing.clothingItemIds) !=
         SavedOutfit.fingerprintOf(_selectedIds);
   }
+
+  @override
+  bool get hasUnsavedChanges => _hasChanges && !_saving;
+
+  @override
+  Future<bool> confirmDiscard() => _confirmDiscard();
 
   bool get _hasChanges {
     final existing = widget.existing;
