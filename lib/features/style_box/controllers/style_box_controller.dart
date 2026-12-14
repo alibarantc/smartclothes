@@ -116,15 +116,16 @@ class StyleBoxController extends ChangeNotifier {
   DateTime now() => _clock();
 
   bool isWishlisted(String templateId) =>
-      _userData.wishlist.containsKey(templateId);
+      _userData.wishlist[templateId]?.isActive ?? false;
 
   /// Wishlist templates, newest first.
   List<ClothingTemplate> get wishlist {
-    final entries = _userData.wishlist.values.toList()
-      ..sort((a, b) {
-        final byDate = b.createdAt.compareTo(a.createdAt);
-        return byDate != 0 ? byDate : a.templateId.compareTo(b.templateId);
-      });
+    final entries =
+        _userData.wishlist.values.where((entry) => entry.isActive).toList()
+          ..sort((a, b) {
+            final byDate = b.createdAt.compareTo(a.createdAt);
+            return byDate != 0 ? byDate : a.templateId.compareTo(b.templateId);
+          });
     return [
       for (final entry in entries)
         if (clothingTemplatesById[entry.templateId] case final t?) t,

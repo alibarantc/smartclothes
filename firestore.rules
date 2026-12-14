@@ -405,24 +405,85 @@ service cloud.firestore {
         && templateId.matches('^[a-z0-9-]{1,64}$');
     }
 
-    function validWishlistEntry(userId, templateId) {
+    // Optional fields (absent or null are both accepted, so #17 records
+    // without shopping data stay valid).
+    function optText(data, key, maxLength) {
+      return data.get(key, null) == null
+        || (data[key] is string && data[key].size() >= 1
+            && data[key].size() <= maxLength);
+    }
+
+    // Prices in minor units (kuruş): integers, never negative.
+    function optAmount(data, key) {
+      return data.get(key, null) == null
+        || (data[key] is int && data[key] >= 0 && data[key] <= 1000000000);
+    }
+
+    function validCurrency(data) {
+      return data.get('currencyCode', 'TRY') in ['TRY', 'USD', 'EUR'];
+    }
+
+    // One list (Commit #17 wishlist + Commit #18 shopping fields).
+    // Document ID: the template ID, or "manual-…" for items without one.
+    function validWishlistEntry(userId, itemId) {
       let data = request.resource.data;
-      return data.keys().hasAll(['ownerId', 'templateId', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['ownerId', 'templateId', 'createdAt', 'updatedAt'])
+      let templateId = data.get('templateId', null);
+      let status = data.get('status', 'wishlist');
+      let linked = data.get('linkedClothingItemId', null);
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'templateId', 'name', 'category',
+          'preferredColor', 'preferredSize', 'preferredBrand',
+          'preferredRetailerId', 'targetPriceMinor', 'actualPriceMinor',
+          'currencyCode', 'priority', 'status', 'notes',
+          'linkedClothingItemId', 'createdAt', 'updatedAt', 'purchasedAt'
+        ])
         && data.ownerId == userId
-        && data.templateId == templateId
-        && validTemplateId(templateId)
+        && data.get('id', itemId) == itemId
+        && ((templateId != null
+              && templateId == itemId
+              && validTemplateId(templateId))
+            || (templateId == null
+              && itemId.matches('^manual-[a-z0-9]{6,40}$')
+              && data.get('name', null) is string))
+        && optText(data, 'name', 80)
+        && data.get('category', null) in [null, 'tops', 'bottoms', 'outerwear',
+             'dresses', 'shoes', 'accessories', 'other']
+        && optText(data, 'preferredColor', 40)
+        && optText(data, 'preferredSize', 40)
+        && optText(data, 'preferredBrand', 40)
+        && (data.get('preferredRetailerId', null) == null
+            || (data.preferredRetailerId is string
+                && data.preferredRetailerId.matches('^[a-z0-9-]{1,40}$')))
+        && optText(data, 'notes', 500)
+        && optAmount(data, 'targetPriceMinor')
+        && optAmount(data, 'actualPriceMinor')
+        && validCurrency(data)
+        && data.get('priority', 'normal') in ['high', 'normal', 'low']
+        && status in ['wishlist', 'researching', 'purchased', 'dropped']
+        // Purchase data only on purchases; a purchase has a date.
+        && (status == 'purchased'
+            ? (data.get('purchasedAt', null) is int && data.purchasedAt >= 0)
+            : (data.get('purchasedAt', null) == null
+               && data.get('actualPriceMinor', null) == null))
+        // A linked garment must be one of the user's own garments.
+        && (linked == null || (
+             linked is string
+             && linked.matches('^[a-zA-Z0-9_-]{1,128}$')
+             && exists(/databases/$(database)/documents/users/$(userId)/wardrobeItems/$(linked))))
         && data.createdAt is int && data.createdAt >= 0
         && data.updatedAt is int && data.updatedAt >= data.createdAt;
     }
 
-    match /users/{userId}/styleBoxWishlist/{templateId} {
+    match /users/{userId}/styleBoxWishlist/{itemId} {
       allow get, list: if isOwner(userId);
-      allow create: if isOwner(userId) && validWishlistEntry(userId, templateId);
-      // ownerId, templateId and createdAt never change.
+      allow create: if isOwner(userId) && validWishlistEntry(userId, itemId);
+      // ownerId (checked above), templateId and createdAt never change.
       allow update: if isOwner(userId)
-        && validWishlistEntry(userId, templateId)
-        && request.resource.data.createdAt == resource.data.createdAt;
+        && validWishlistEntry(userId, itemId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.get('templateId', null)
+             == resource.data.get('templateId', null);
       allow delete: if isOwner(userId);
     }
 
@@ -457,6 +518,90 @@ service cloud.firestore {
       allow create: if isOwner(userId) && validFeedback(userId, templateId);
       allow update: if isOwner(userId)
         && validFeedback(userId, templateId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    // ---------------------------------------------------------------------
+    // Shopping assistant (Commit #18)
+    //
+    // users/{uid}/shoppingPreferences/default
+    // users/{uid}/shoppingBudgets/{yyyy-MM}
+    //
+    // List items and purchases live in styleBoxWishlist (above), so a
+    // purchase can never be counted twice. No payment data exists.
+    // ---------------------------------------------------------------------
+
+    function optTextList(data, key) {
+      return data.get(key, null) == null
+        || (data[key] is list && data[key].size() <= 20);
+    }
+
+    function validShoppingPreferences(userId) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['ownerId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'preferredRetailerIds', 'preferredBrands',
+          'avoidedBrands', 'department', 'topSize', 'bottomSize', 'shoeSize',
+          'preferredColors', 'avoidedColors', 'fit', 'monthlyBudgetMinor',
+          'maxItemPriceMinor', 'currencyCode', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && optTextList(data, 'preferredRetailerIds')
+        && optTextList(data, 'preferredBrands')
+        && optTextList(data, 'avoidedBrands')
+        && optTextList(data, 'preferredColors')
+        && optTextList(data, 'avoidedColors')
+        && data.get('department', 'unspecified')
+             in ['women', 'men', 'unisex', 'all', 'unspecified']
+        && optText(data, 'topSize', 10)
+        && optText(data, 'bottomSize', 10)
+        && optText(data, 'shoeSize', 10)
+        && data.get('fit', null) in [null, 'regular', 'oversize', 'slim', 'relaxed']
+        && optAmount(data, 'monthlyBudgetMinor')
+        && optAmount(data, 'maxItemPriceMinor')
+        && validCurrency(data)
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    match /users/{userId}/shoppingPreferences/{docId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && docId == 'default'
+        && validShoppingPreferences(userId);
+      allow update: if isOwner(userId)
+        && docId == 'default'
+        && validShoppingPreferences(userId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    function validBudget(userId, month) {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'ownerId', 'month', 'limitMinor', 'currencyCode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'month', 'limitMinor', 'currencyCode',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && data.month == month
+        && data.limitMinor is int
+        && data.limitMinor >= 0 && data.limitMinor <= 1000000000
+        && data.currencyCode in ['TRY', 'USD', 'EUR']
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    match /users/{userId}/shoppingBudgets/{month} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && validBudget(userId, month);
+      allow update: if isOwner(userId)
+        && validBudget(userId, month)
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isOwner(userId);
     }

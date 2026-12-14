@@ -32,7 +32,13 @@ class ClothingItemEditorScreen extends StatefulWidget {
     this.wearHistoryController,
     this.prefill,
     this.onSaved,
+    this.newItemId,
   });
+
+  /// Fixed ID for a NEW garment, so a retried save (e.g. after a purchase)
+  /// updates the same record instead of creating a duplicate. Ignored when
+  /// [existing] is set.
+  final String? newItemId;
 
   /// Suggested values for a NEW garment (e.g. from Stil Kutusu). Only the
   /// descriptive fields are copied; nothing is saved until the user taps
@@ -206,6 +212,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
     final previous = _base;
     final now = DateTime.now().toUtc();
     final id = previous?.id ??
+        widget.newItemId ??
         'item_${now.microsecondsSinceEpoch}';
     String? photoPath = _removePhoto ? null : previous?.photoPath;
     bool newPhotoStored = false;

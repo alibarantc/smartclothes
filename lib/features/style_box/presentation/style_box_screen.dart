@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
+import 'package:smartclothes/features/shopping/controllers/shopping_controller.dart';
+import 'package:smartclothes/features/shopping/presentation/shopping_assistant_screen.dart';
+import 'package:smartclothes/features/shopping/presentation/shopping_list_screen.dart';
+import 'package:smartclothes/features/shopping/presentation/shopping_preferences_screen.dart';
 import 'package:smartclothes/features/style_box/controllers/style_box_controller.dart';
 import 'package:smartclothes/features/style_box/models/style_box_recommendation.dart';
 import 'package:smartclothes/features/style_box/models/wardrobe_analysis.dart';
@@ -36,7 +40,11 @@ class StyleBoxScreen extends StatefulWidget {
     this.images,
     this.wardrobeRepository,
     this.onAddClothes,
+    this.shoppingController,
   });
+
+  /// Defaults to [ShoppingController.instance].
+  final ShoppingController? shoppingController;
 
   final StyleBoxController? controller;
   final String? ownerId;
@@ -54,6 +62,8 @@ class _StyleBoxScreenState extends State<StyleBoxScreen> {
   late final StyleBoxController _controller =
       widget.controller ?? StyleBoxController.instance;
   late final WardrobeImageStore? _images = widget.images ?? currentImageStore();
+  ShoppingController get _shopping =>
+      widget.shoppingController ?? ShoppingController.instance;
   final TextEditingController _search = TextEditingController();
   ClothingCategory? _filter;
   StyleBoxSort _sort = StyleBoxSort.score;
@@ -96,9 +106,50 @@ class _StyleBoxScreenState extends State<StyleBoxScreen> {
             templateId: templateId,
             images: _images,
             wardrobeRepository: widget.wardrobeRepository,
+            shoppingController: widget.shoppingController,
           ),
         ),
       );
+
+  /// Alışveriş Asistanı, list, budget and preferences.
+  Future<void> _openShopping(String target) async {
+    final shopping = _shopping;
+    final owner = _controller.ownerId;
+    if (target == 'assistant') {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ShoppingAssistantScreen(
+          controller: shopping,
+          ownerId: owner,
+          images: _images,
+          wardrobeRepository: widget.wardrobeRepository,
+        ),
+      ));
+      return;
+    }
+    await shopping.initialize(owner);
+    if (!mounted) return;
+    switch (target) {
+      case 'list':
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ShoppingListScreen(
+            controller: shopping,
+            images: _images,
+            wardrobeRepository: widget.wardrobeRepository,
+          ),
+        ));
+      case 'budget':
+        if (shopping.status != ShoppingLoadStatus.ready) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text('Bütçe şu an açılamıyor. Tekrar dene.')));
+          return;
+        }
+        await editMonthlyBudget(context, shopping);
+      case 'preferences':
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => ShoppingPreferencesScreen(controller: shopping),
+        ));
+    }
+  }
 
   void _openWishlist() => Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -156,10 +207,34 @@ class _StyleBoxScreenState extends State<StyleBoxScreen> {
             tooltip: 'İstek listem',
             onPressed: _openWishlist,
             icon: Badge(
-              isLabelVisible: _controller.userData.wishlist.isNotEmpty,
-              label: Text('${_controller.userData.wishlist.length}'),
+              isLabelVisible: _controller.wishlist.isNotEmpty,
+              label: Text('${_controller.wishlist.length}'),
               child: const Icon(Icons.bookmarks_outlined),
             ),
+          ),
+          PopupMenuButton<String>(
+            key: const ValueKey('style-box-shopping-menu'),
+            tooltip: 'Alışveriş',
+            icon: const Icon(Icons.shopping_bag_outlined),
+            onSelected: _openShopping,
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                  key: ValueKey('style-box-shop-assistant'),
+                  value: 'assistant',
+                  child: Text('Alışveriş Asistanı')),
+              PopupMenuItem(
+                  key: ValueKey('style-box-shop-list'),
+                  value: 'list',
+                  child: Text('Alışveriş Listem')),
+              PopupMenuItem(
+                  key: ValueKey('style-box-shop-budget'),
+                  value: 'budget',
+                  child: Text('Bütçem')),
+              PopupMenuItem(
+                  key: ValueKey('style-box-shop-preferences'),
+                  value: 'preferences',
+                  child: Text('Alışveriş Tercihlerim')),
+            ],
           ),
           IconButton(
             key: const ValueKey('style-box-refresh'),
