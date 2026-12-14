@@ -47,6 +47,7 @@ typedef Repos = (ShoppingRepository, StyleBoxRepository, WardrobeRepository);
 
 final _clockTime = DateTime.utc(2026, 12, 14, 9);
 DateTime _clock() => _clockTime;
+DateTime _localNoon() => DateTime(2026, 12, 14, 12);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -128,14 +129,15 @@ void controllerTests() {
   group('ShoppingController', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
+    // The repository and the controller share one clock, as in the app.
     ShoppingController controller() => ShoppingController(
           repositoryResolver: () =>
-              const LocalShoppingRepository(clock: _clock),
+              const LocalShoppingRepository(clock: _localNoon),
           styleBox: StyleBoxController(
               repositoryResolver: () =>
                   const LocalStyleBoxRepository(clock: _clock),
               wardrobeResolver: () => const LocalWardrobeRepository()),
-          clock: () => DateTime(2026, 12, 14, 12),
+          clock: _localNoon,
         );
 
     test('loads, summarizes and guards double purchases', () async {
