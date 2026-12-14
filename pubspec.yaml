@@ -26,6 +26,13 @@ dependencies:
   http: ^1.2.2
   # Opens verified retailer search pages in the external browser.
   url_launcher: ^6.3.0
+  # Local reminders (daily outfit, laundry, unused garments). 19.x is the
+  # newest line that supports the Flutter 3.24 / Dart 3.5 toolchain.
+  flutter_local_notifications: 17.2.4
+  timezone: ^0.9.4
+  flutter_timezone: 3.0.1
+  # Opens the app's notification settings after a denied permission.
+  app_settings: ^6.1.1
 
 dev_dependencies:
   flutter_test:

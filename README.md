@@ -28,7 +28,7 @@
 **SmartClothes**, *"Bugün ne giysem?"* ikilemine son vermek amacıyla geliştirilen yapay zekâ ve kural destekli bir mobil stil asistanıdır. Kullanıcının sahip olduğu gerçek gardırop verilerini, temizlik durumunu, stil profilini ve anlık hava koşullarını harmanlayarak nokta atışı kombinler üretir.
 
 > [!NOTE]
-> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler, manuel kombin oluşturma, "Bugün Giydim", kullanım geçmişi, kullanım istatistikleri Stil Kutusu'nun eksik parça analizi ve alışveriş asistanı (doğrulanmış mağaza arama bağlantıları, alışveriş listesi, aylık bütçe) çalışır durumda. Canlı ürün/fiyat verisi, fiyat karşılaştırması ve uygulama içi satın alma yoktur; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
+> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler, manuel kombin oluşturma, "Bugün Giydim", kullanım geçmişi, kullanım istatistikleri, Stil Kutusu'nun eksik parça analizi, alışveriş asistanı (doğrulanmış mağaza arama bağlantıları, alışveriş listesi, aylık bütçe) ve yerel hatırlatma bildirimleri (günlük kombin, çamaşır, uzun süredir giyilmeyen parçalar) çalışır durumda. Canlı ürün/fiyat verisi, fiyat karşılaştırması ve uygulama içi satın alma yoktur; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
 
 ### 💡 Neden SmartClothes?
 - **Gerçekçi Öneriler:** İnternetten rastgele kıyafetler değil, **sadece dolabınızdaki temiz parçalarla** oluşturulan kombinler.
@@ -176,6 +176,8 @@ erDiagram
   - [x] Mağaza arama yönlendirmeleri, alışveriş listesi, bütçe ve satın alma → gardırop akışı ([docs](docs/shopping-assistant.md))
   - [ ] Canlı ürün/fiyat verisi ve fiyat karşılaştırması (resmî API veya iş ortaklığı olmadan yapılmayacak)
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
+  - [x] Yerel bildirimler: günlük kombin, çamaşır ve kullanılmayan parça hatırlatmaları ([docs](docs/notifications.md))
+  - [ ] Uzaktan (push) bildirimler — kapsam dışı
 
 ---
 
