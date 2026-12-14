@@ -242,18 +242,33 @@ class FirestoreShoppingRepository implements ShoppingRepository {
   @override
   Future<PurchasePage> listPurchases(String ownerId,
       {int limit = 20, (int, String)? after}) async {
-    Query<Map<String, dynamic>> query = _list(ownerId)
-        .where('status', isEqualTo: ShoppingStatus.purchased.name)
+    final purchases = _list(ownerId)
+        .where('status', isEqualTo: ShoppingStatus.purchased.name);
+    final newestFirst = purchases
         .orderBy('purchasedAt', descending: true)
         .orderBy('id', descending: true);
+    final pageSize = limit + 1;
+    final docs = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
     if (after != null) {
-      query = query.startAfter([after.$1, after.$2]);
+      // Finish the cursor's timestamp before moving to earlier purchases.
+      final ties = await purchases
+          .where('purchasedAt', isEqualTo: after.$1)
+          .where('id', isLessThan: after.$2)
+          .orderBy('id', descending: true)
+          .limit(pageSize)
+          .get();
+      docs.addAll(ties.docs);
     }
-    final snapshot = await query.limit(limit + 1).get();
+    if (docs.length < pageSize) {
+      final older = after == null
+          ? newestFirst
+          : newestFirst.where('purchasedAt', isLessThan: after.$1);
+      final snapshot = await older.limit(pageSize - docs.length).get();
+      docs.addAll(snapshot.docs);
+    }
     final items = [
-      for (final doc in snapshot.docs)
-        if (_parse(doc, ownerId) case final item?)
-          item,
+      for (final doc in docs)
+        if (_parse(doc, ownerId) case final item?) item,
     ];
     final page = items.take(limit).toList();
     return PurchasePage(

@@ -409,7 +409,8 @@ void runContract(String name, Future<Repos> Function() setup) {
       final ids = List.generate(15, (i) => 'manual-tie${100 + i}');
       for (final id in ids) {
         await repo.addManualItem(manual(id));
-        await repo.markPurchased('demo', id, PurchaseDetails(purchasedAt: date));
+        await repo.markPurchased(
+            'demo', id, PurchaseDetails(purchasedAt: date));
       }
 
       final seen = <String>[];
