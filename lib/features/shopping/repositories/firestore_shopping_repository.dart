@@ -247,18 +247,13 @@ class FirestoreShoppingRepository implements ShoppingRepository {
         .orderBy('purchasedAt', descending: true)
         .orderBy('id', descending: true);
     if (after != null) {
-      query = query.where('purchasedAt', isLessThanOrEqualTo: after.$1);
+      query = query.startAfter([after.$1, after.$2]);
     }
-    // A few extra for records sharing the cursor's timestamp.
-    final snapshot =
-        await query.limit(limit + 1 + (after == null ? 0 : 8)).get();
+    final snapshot = await query.limit(limit + 1).get();
     final items = [
       for (final doc in snapshot.docs)
         if (_parse(doc, ownerId) case final item?)
-          if (after == null ||
-              item.purchasedAt!.millisecondsSinceEpoch < after.$1 ||
-              item.id.compareTo(after.$2) < 0)
-            item,
+          item,
     ];
     final page = items.take(limit).toList();
     return PurchasePage(

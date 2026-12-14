@@ -33,6 +33,7 @@ class BudgetSummary {
     required this.plannedMinor,
     required this.plannedCount,
     required this.plannedWithoutPrice,
+    this.plannedInOtherCurrencies = 0,
     required this.spentByCategory,
     required this.otherCurrencyItems,
   });
@@ -52,6 +53,7 @@ class BudgetSummary {
   final int plannedMinor;
   final int plannedCount;
   final int plannedWithoutPrice;
+  final int plannedInOtherCurrencies;
   final Map<ClothingCategory?, int> spentByCategory;
 
   /// Items priced in another currency (not added up).

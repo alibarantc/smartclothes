@@ -99,6 +99,7 @@ class ShoppingBudgetService {
     var planned = 0;
     var plannedCount = 0;
     var plannedWithoutPrice = 0;
+    var plannedInOtherCurrencies = 0;
     var otherCurrency = 0;
     final byCategory = <ClothingCategory?, int>{};
     final seen = <String>{};
@@ -124,6 +125,7 @@ class ShoppingBudgetService {
         if (price == null) {
           plannedWithoutPrice++;
         } else if (item.currencyCode != currencyCode) {
+          plannedInOtherCurrencies++;
           otherCurrency++;
         } else {
           planned += price;
@@ -145,6 +147,7 @@ class ShoppingBudgetService {
       plannedMinor: planned,
       plannedCount: plannedCount,
       plannedWithoutPrice: plannedWithoutPrice,
+      plannedInOtherCurrencies: plannedInOtherCurrencies,
       spentByCategory: Map.unmodifiable(byCategory),
       otherCurrencyItems: otherCurrency,
     );
@@ -154,13 +157,16 @@ class ShoppingBudgetService {
   /// belirtilmedi."
   static String plannedSentence(BudgetSummary s) {
     if (s.plannedCount == 0) return 'Listende aktif ürün yok.';
-    final priced = s.plannedCount - s.plannedWithoutPrice;
+    final priced =
+        s.plannedCount - s.plannedWithoutPrice - s.plannedInOtherCurrencies;
     final parts = <String>[
       if (priced > 0)
         '$priced ürün için toplam '
             '${format(s.plannedMinor, currencyCode: s.currencyCode)} planlandı.',
       if (s.plannedWithoutPrice > 0)
         '${s.plannedWithoutPrice} ürünün fiyatı henüz belirtilmedi.',
+      if (s.plannedInOtherCurrencies > 0)
+        '${s.plannedInOtherCurrencies} ürünün fiyatı farklı para biriminde.',
     ];
     return parts.join(' ');
   }

@@ -373,6 +373,24 @@ void main() {
       expect(s.spentByCategory[ClothingCategory.tops], 50000);
     });
 
+    test('planned totals count only prices in the budget currency', () {
+      final summary = service.summarize(
+        now: now,
+        items: [
+          listItem('try', target: 100000),
+          listItem('eur', target: 5000, currency: 'EUR'),
+          listItem('unknown'),
+        ],
+      );
+      expect(summary.plannedMinor, 100000);
+      expect(
+        ShoppingBudgetService.plannedSentence(summary),
+        '1 ürün için toplam 1.000 TL planlandı. '
+        '1 ürünün fiyatı henüz belirtilmedi. '
+        '1 ürünün fiyatı farklı para biriminde.',
+      );
+    });
+
     test('over budget is reported, never blocked', () {
       final s = service.summarize(
         now: now,

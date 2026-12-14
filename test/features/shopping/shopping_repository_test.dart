@@ -403,6 +403,26 @@ void runContract(String name, Future<Repos> Function() setup) {
       expect(third.items.map((i) => i.id), ['top-gray-tee']);
       expect(third.nextCursor, isNull);
     });
+
+    test('purchase pages include every item sharing a timestamp', () async {
+      final date = DateTime.utc(2026, 12, 10);
+      final ids = List.generate(15, (i) => 'manual-tie${100 + i}');
+      for (final id in ids) {
+        await repo.addManualItem(manual(id));
+        await repo.markPurchased('demo', id, PurchaseDetails(purchasedAt: date));
+      }
+
+      final seen = <String>[];
+      (int, String)? cursor;
+      for (var i = 0; i < 8; i++) {
+        final page = await repo.listPurchases('demo', limit: 2, after: cursor);
+        seen.addAll(page.items.map((item) => item.id));
+        cursor = page.nextCursor;
+        if (cursor == null) break;
+      }
+      expect(seen, ids.reversed.toList());
+      expect(cursor, isNull);
+    });
   });
 }
 
