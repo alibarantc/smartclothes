@@ -20,6 +20,7 @@ service cloud.firestore {
           'occasions', 'brand', 'notes', 'photoPath', 'isFavorite',
           'laundryStatus', 'styles', 'subtype', 'warmthLevel',
           'isWaterproof', 'isWindproof', 'isBreathable',
+          'wearCount', 'lastWornAt', 'lastWearEntryId', 'laundryMutationId',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId == userId
@@ -66,14 +67,56 @@ service cloud.firestore {
             data.isWindproof == null || data.isWindproof is bool)
         && (!data.keys().hasAny(['isBreathable']) ||
             data.isBreathable == null || data.isBreathable is bool)
+        // Usage fields (Commit #16), maintained with the wear history.
+        && (!data.keys().hasAny(['wearCount']) ||
+            (data.wearCount is int && data.wearCount >= 0))
+        && (!data.keys().hasAny(['lastWornAt']) ||
+            (data.lastWornAt is int && data.lastWornAt > 0))
+        && (!data.keys().hasAny(['lastWearEntryId']) ||
+            data.lastWearEntryId == null ||
+            (data.lastWearEntryId is string &&
+             data.lastWearEntryId.size() <= 128))
+        && (!data.keys().hasAny(['laundryMutationId']) ||
+            data.laundryMutationId == null ||
+            (data.laundryMutationId is string &&
+             data.laundryMutationId.size() <= 128))
         && data.createdAt is int && data.createdAt >= 0
         && data.updatedAt is int && data.updatedAt >= data.createdAt;
     }
 
+    function wearPath(userId, entryId) {
+      return /databases/$(database)/documents/users/$(userId)/wearHistory/$(entryId);
+    }
+
+    function wearKeyPath(userId, keyId) {
+      return /databases/$(database)/documents/users/$(userId)/wearKeys/$(keyId);
+    }
+
+    // A garment's wear counter only moves together with a history entry:
+    // +1 when the referenced entry exists after this write (recorded in the
+    // same transaction), -1 when it no longer does (undo / delete).
+    // One existsAfter() per garment keeps a full 8-piece record at
+    // 8 (garments) + 9 (entry) + 1 (key) = 18 of the 20 allowed calls.
+    function wearCounterOk(userId) {
+      let before = resource.data.get('wearCount', 0);
+      let after = request.resource.data.get('wearCount', 0);
+      let entryId = request.resource.data.get('lastWearEntryId', '');
+      return after == before
+        || (after == before + 1 && entryId is string && entryId.size() > 0
+            && existsAfter(wearPath(userId, entryId)))
+        || (after == before - 1 && entryId is string && entryId.size() > 0
+            && !existsAfter(wearPath(userId, entryId)));
+    }
+
     match /users/{userId}/wardrobeItems/{itemId} {
       allow get, list: if isOwner(userId);
-      allow create, update: if isOwner(userId) &&
-        validWardrobeItem(userId, itemId);
+      // New garments start unworn; counters are never set freely.
+      allow create: if isOwner(userId) &&
+        validWardrobeItem(userId, itemId) &&
+        request.resource.data.get('wearCount', 0) == 0;
+      allow update: if isOwner(userId) &&
+        validWardrobeItem(userId, itemId) &&
+        wearCounterOk(userId);
       allow delete: if isOwner(userId);
     }
 
@@ -238,6 +281,111 @@ service cloud.firestore {
         && (!existsAfter(outfitPath(userId, resource.data.outfitId))
             || 'fp-' + getAfter(outfitPath(userId, resource.data.outfitId))
                  .data.fingerprint != keyId);
+    }
+
+    // ---------------------------------------------------------------------
+    // Wear history (Commit #16)
+    //
+    // users/{uid}/wearHistory/{entryId}
+    // users/{uid}/wearKeys/w-{localDate}-{fingerprint}   { entryId }
+    //
+    // The key makes "same garments, same local day" unique on the server,
+    // the same way savedOutfitKeys does for saved outfits.
+    // ---------------------------------------------------------------------
+
+    function wearKeyIdOf(data) {
+      return 'w-' + data.localDate + '-' + data.fingerprint;
+    }
+
+    function validWearEntry(userId, entryId) {
+      let data = request.resource.data;
+      let ids = data.clothingItemIds;
+      return data.keys().hasAll([
+          'id', 'ownerId', 'outfitId', 'outfitName', 'clothingItemIds',
+          'fingerprint', 'garmentSnapshots', 'wornAt', 'localDate',
+          'timeZoneOffsetMinutes', 'source', 'dirtyItemIds', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'outfitId', 'outfitName', 'clothingItemIds',
+          'fingerprint', 'garmentSnapshots', 'wornAt', 'localDate',
+          'timeZoneOffsetMinutes', 'source', 'dirtyItemIds', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == entryId
+        && data.ownerId == userId
+        && (data.outfitId == null ||
+            (data.outfitId is string &&
+             data.outfitId.matches('^[a-zA-Z0-9_-]{1,128}$')))
+        && data.outfitName is string
+        && data.outfitName.trim().size() > 0 && data.outfitName.size() <= 60
+        && ids is list && ids.size() >= 1 && ids.size() <= 8
+        && ids.toSet().size() == ids.size()
+        && data.fingerprint is string && data.fingerprint.size() <= 1100
+        && validFingerprint(data)
+        && data.garmentSnapshots is list
+        && data.garmentSnapshots.size() == ids.size()
+        && data.wornAt is int && data.wornAt > 0
+        // No future records (5 minutes of clock skew tolerated).
+        && data.wornAt <= request.time.toMillis() + 300000
+        && data.localDate is string
+        && data.localDate.matches('^[0-9]{4}-[0-1][0-9]-[0-3][0-9]$')
+        && data.timeZoneOffsetMinutes is int
+        && data.timeZoneOffsetMinutes >= -840
+        && data.timeZoneOffsetMinutes <= 840
+        && data.source in ['recommended', 'saved', 'manual', 'singleItem']
+        && ((data.source == 'singleItem') == (ids.size() == 1))
+        && data.dirtyItemIds is list
+        && data.dirtyItemIds.toSet().size() == data.dirtyItemIds.size()
+        // Only garments of this record can be moved to the laundry.
+        && ids.hasAll(data.dirtyItemIds)
+        && (data.notes == null ||
+            (data.notes is string && data.notes.size() <= 500))
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    match /users/{userId}/wearHistory/{entryId} {
+      allow get, list: if isOwner(userId);
+
+      // Every garment belongs to the user (exists() each, ≤ 8) and the
+      // record claims its day key in the same write (1 getAfter).
+      allow create: if isOwner(userId)
+        && validWearEntry(userId, entryId)
+        && ownsAllGarments(userId, request.resource.data.clothingItemIds)
+        && getAfter(wearKeyPath(userId, wearKeyIdOf(request.resource.data)))
+             .data.entryId == entryId;
+
+      // Editing history: only the note (and its timestamp) may change.
+      allow update: if isOwner(userId)
+        && validWearEntry(userId, entryId)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['notes', 'updatedAt']);
+
+      // A record and its day key are removed together.
+      allow delete: if isOwner(userId)
+        && !existsAfter(wearKeyPath(userId, wearKeyIdOf(resource.data)));
+    }
+
+    function wearKeyMatches(userId, keyId, entryId) {
+      let entry = getAfter(wearPath(userId, entryId)).data;
+      return keyId == wearKeyIdOf(entry);
+    }
+
+    match /users/{userId}/wearKeys/{keyId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['entryId'])
+        && request.resource.data.entryId is string
+        && wearKeyMatches(userId, keyId, request.resource.data.entryId);
+
+      // A day key never moves to another record.
+      allow update: if false;
+
+      // Only together with its record.
+      allow delete: if isOwner(userId)
+        && !existsAfter(wearPath(userId, resource.data.entryId));
     }
 
     match /{document=**} {

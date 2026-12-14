@@ -9,6 +9,7 @@ import 'package:smartclothes/features/wardrobe/presentation/clothing_item_editor
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
 
 /// The user's wardrobe: view, filter, search, edit and delete owned garments.
 class WardrobeScreen extends StatefulWidget {
@@ -46,7 +47,23 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   @override
   void initState() {
     super.initState();
+    WearHistoryController.instance.addGarmentListener(_onGarmentsChanged);
     _reload();
+  }
+
+  @override
+  void dispose() {
+    WearHistoryController.instance.removeGarmentListener(_onGarmentsChanged);
+    super.dispose();
+  }
+
+  /// A wear (or its undo) changed laundry state / counters elsewhere.
+  void _onGarmentsChanged(List<ClothingItem> changed) {
+    if (!mounted) return;
+    final byId = {for (final item in changed) item.id: item};
+    setState(() {
+      _items = [for (final item in _items) byId[item.id] ?? item];
+    });
   }
 
   @override
@@ -81,6 +98,12 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       final garments = repo == null || owner == null
           ? <ClothingItem>[]
           : await repo.listItems(owner);
+      // Keeps wear checks and usage statistics in step with edits made
+      // here (no extra read).
+      if (owner != null && widget.repository == null) {
+        WearHistoryController.instance.updateWardrobe(
+            owner, garments.where((item) => item.ownerId == owner).toList());
+      }
       if (!mounted) return;
       setState(() {
         _ownerId = owner;

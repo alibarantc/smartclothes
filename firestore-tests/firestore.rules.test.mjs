@@ -4,6 +4,7 @@
 //   cd firestore-tests && npm ci && npm test
 //
 // `npm test` starts the emulator through the Firebase CLI (needs Java).
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 
@@ -408,5 +409,272 @@ describe('deleting saved outfits', () => {
   test('key documents cannot be rewritten to point elsewhere', async () => {
     const data = await seedAliceOutfit();
     await assertFails(setDoc(keyRef(alice(), 'alice', data.fingerprint), { outfitId: 'o2' }));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Wear history (Commit #16)
+// ---------------------------------------------------------------------------
+
+const DAY = '2025-12-13';
+const entryRef = (db, uid, id) => doc(db, `users/${uid}/wearHistory/${id}`);
+const wearKeyRef = (db, uid, localDate, ids) =>
+  doc(db, `users/${uid}/wearKeys/w-${localDate}-${fingerprintOf(ids)}`);
+const garmentRef = (db, uid, id) => doc(db, `users/${uid}/wardrobeItems/${id}`);
+
+function snapshot(id) {
+  return { clothingItemId: id, name: id, category: 'tops', color: 'siyah', photoReference: null };
+}
+
+function wearEntry(ownerId, id, ids, extra = {}) {
+  return {
+    id,
+    ownerId,
+    outfitId: null,
+    outfitName: 'Kombin',
+    clothingItemIds: ids,
+    fingerprint: fingerprintOf(ids),
+    garmentSnapshots: ids.map(snapshot),
+    wornAt: now,
+    localDate: DAY,
+    timeZoneOffsetMinutes: 180,
+    source: ids.length === 1 ? 'singleItem' : 'saved',
+    dirtyItemIds: [],
+    notes: null,
+    createdAt: now,
+    updatedAt: now,
+    ...extra,
+  };
+}
+
+/**
+ * Records a wear the way FirestoreWearHistoryRepository does: one
+ * transaction reading the garments, then writing entry, day key and the
+ * garments' counters / laundry.
+ */
+function recordWear(db, uid, data, { skipKey = false, garmentPatch = {} } = {}) {
+  return runTransaction(db, async (tx) => {
+    const garments = [];
+    for (const id of data.clothingItemIds) {
+      garments.push(await tx.get(garmentRef(db, uid, id)));
+    }
+    tx.set(entryRef(db, uid, data.id), data);
+    if (!skipKey) {
+      tx.set(wearKeyRef(db, uid, data.localDate, data.clothingItemIds), { entryId: data.id });
+    }
+    for (const snap of garments) {
+      const current = snap.data() ?? {};
+      const dirty = data.dirtyItemIds.includes(snap.id);
+      tx.update(snap.ref, {
+        wearCount: (current.wearCount ?? 0) + 1,
+        lastWornAt: data.wornAt,
+        lastWearEntryId: data.id,
+        ...(dirty ? { laundryStatus: 'dirty', laundryMutationId: data.id } : {}),
+        updatedAt: now + 1,
+        ...(garmentPatch[snap.id] ?? {}),
+      });
+    }
+  });
+}
+
+/** Undo / delete: removes entry + key, decrements counters, and returns a
+ *  garment to clean only if it is still dirty because of this entry. */
+function removeWear(db, uid, data, { revertLaundry }) {
+  return runTransaction(db, async (tx) => {
+    const garments = [];
+    for (const id of data.clothingItemIds) {
+      garments.push(await tx.get(garmentRef(db, uid, id)));
+    }
+    tx.delete(entryRef(db, uid, data.id));
+    tx.delete(wearKeyRef(db, uid, data.localDate, data.clothingItemIds));
+    for (const snap of garments) {
+      if (!snap.exists()) continue;
+      const current = snap.data();
+      const ownsLaundry = revertLaundry &&
+        data.dirtyItemIds.includes(snap.id) &&
+        current.laundryStatus === 'dirty' &&
+        current.laundryMutationId === data.id;
+      tx.update(snap.ref, {
+        wearCount: Math.max(0, (current.wearCount ?? 0) - 1),
+        lastWearEntryId: data.id,
+        ...(ownsLaundry ? { laundryStatus: 'clean', laundryMutationId: null } : {}),
+        updatedAt: now + 2,
+      });
+    }
+  });
+}
+
+describe('wear history: access', () => {
+  test('signed-out users can neither read nor record', async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    await assertFails(getDocs(collection(anon(), 'users/alice/wearHistory')));
+    await assertFails(recordWear(anon(), 'alice', data));
+  });
+
+  test("another user can't read or write someone's history", async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    await assertSucceeds(recordWear(alice(), 'alice', data));
+    await assertFails(getDoc(entryRef(bob(), 'alice', 'w1')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/wearHistory')));
+    await assertFails(updateDoc(entryRef(bob(), 'alice', 'w1'), { notes: 'x', updatedAt: now + 5 }));
+    await assertFails(deleteDoc(entryRef(bob(), 'alice', 'w1')));
+  });
+
+  test("garments of another user can't be recorded", async () => {
+    // bobtop lives in bob's wardrobe: alice cannot write a record that
+    // references it, even without touching any garment.
+    const db = alice();
+    const batch = writeBatch(db);
+    const data = wearEntry('alice', 'w2', ['top1', 'bobtop']);
+    batch.set(entryRef(db, 'alice', 'w2'), data);
+    batch.set(wearKeyRef(db, 'alice', DAY, data.clothingItemIds), { entryId: 'w2' });
+    await assertFails(batch.commit());
+  });
+});
+
+describe('wear history: recording', () => {
+  test('entry, day key and garment counters are written together', async () => {
+    const data = wearEntry('alice', 'w1', BASE, { dirtyItemIds: ['top1', 'bottom1'] });
+    await assertSucceeds(recordWear(alice(), 'alice', data));
+    const top = (await getDoc(garmentRef(alice(), 'alice', 'top1'))).data();
+    const shoe = (await getDoc(garmentRef(alice(), 'alice', 'shoe1'))).data();
+    assert.equal(top.wearCount, 1);
+    assert.equal(top.laundryStatus, 'dirty');
+    assert.equal(top.laundryMutationId, 'w1');
+    assert.equal(shoe.laundryStatus, 'clean');
+  });
+
+  test('a single garment can be recorded on its own', async () => {
+    await assertSucceeds(recordWear(alice(), 'alice', wearEntry('alice', 'w1', ['coat1'])));
+  });
+
+  test('an 8-piece record fits the rules access budget', async () => {
+    const ids = ['top1', 'top2', 'bottom1', 'shoe1', 'acc1', 'acc2', 'acc3', 'acc4'];
+    await assertSucceeds(recordWear(alice(), 'alice', wearEntry('alice', 'w8', ids)));
+  });
+
+  test('an entry without its day key is rejected', async () => {
+    await assertFails(recordWear(alice(), 'alice', wearEntry('alice', 'w1', BASE), { skipKey: true }));
+  });
+
+  test('invalid records are rejected', async () => {
+    const bad = [
+      { wornAt: Date.now() + 60 * 60 * 1000 },          // future
+      { dirtyItemIds: ['coat1'] },                     // not part of record
+      { dirtyItemIds: ['top1', 'top1'] },              // duplicates
+      { notes: 'x'.repeat(501) },                      // note too long
+      { source: 'singleItem' },                        // 3 pieces, singleItem
+      { source: 'magic' },
+      { localDate: '13.12.2025' },
+      { timeZoneOffsetMinutes: 2000 },
+      { outfitName: '' },
+      { ownerId: 'bob' },
+      { secret: 'x' },                                 // unknown field
+      { garmentSnapshots: [snapshot('top1')] },        // snapshots mismatch
+      { fingerprint: 'top1.bottom1.shoe1' },           // unsorted
+    ];
+    for (const [index, extra] of bad.entries()) {
+      const data = wearEntry('alice', `bad${index}`, BASE, extra);
+      await assertFails(recordWear(alice(), 'alice', data), `case ${index}`);
+    }
+    const dupIds = wearEntry('alice', 'dup', ['top1', 'top1', 'shoe1']);
+    await assertFails(recordWear(alice(), 'alice', dupIds));
+  });
+
+  test('the same garments on the same day are recorded only once', async () => {
+    await assertSucceeds(recordWear(alice(), 'alice', wearEntry('alice', 'w1', BASE)));
+    // Same pieces in another order, new entry id.
+    const again = wearEntry('alice', 'w2', ['shoe1', 'bottom1', 'top1']);
+    await assertFails(recordWear(alice(), 'alice', again));
+    // A different outfit on the same day is fine.
+    await assertSucceeds(recordWear(alice(), 'alice', wearEntry('alice', 'w3', ['dress1', 'shoe1'])));
+    // The same outfit on another day too.
+    await assertSucceeds(recordWear(alice(), 'alice',
+      wearEntry('alice', 'w4', BASE, { localDate: '2025-12-12', wornAt: now - 86400000 })));
+  });
+
+  test('concurrent duplicate records: exactly one wins', async () => {
+    const a = recordWear(alice(), 'alice', wearEntry('alice', 'wa', BASE));
+    const b = recordWear(env.authenticatedContext('alice').firestore(), 'alice',
+      wearEntry('alice', 'wb', ['shoe1', 'top1', 'bottom1']));
+    const results = await Promise.allSettled([a, b]);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    const top = (await getDoc(garmentRef(alice(), 'alice', 'top1'))).data();
+    assert.equal(top.wearCount, 1);
+  });
+
+  test('a failing garment write rolls the whole record back', async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    // One garment gets an invalid laundry value: nothing may be written.
+    await assertFails(recordWear(alice(), 'alice', data,
+      { garmentPatch: { shoe1: { laundryStatus: 'muddy' } } }));
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      assert.equal((await getDoc(entryRef(db, 'alice', 'w1'))).exists(), false);
+      assert.equal((await getDoc(wearKeyRef(db, 'alice', DAY, BASE))).exists(), false);
+      assert.equal((await getDoc(garmentRef(db, 'alice', 'top1'))).data().wearCount, undefined);
+    });
+  });
+});
+
+describe('wear history: counters', () => {
+  test('wear counters cannot be changed without a record', async () => {
+    await assertFails(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { wearCount: 1, lastWearEntryId: 'ghost', updatedAt: now + 1 }));
+    await assertFails(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { wearCount: 7, updatedAt: now + 1 }));
+    await assertFails(setDoc(garmentRef(alice(), 'alice', 'new1'),
+      { ...garment('alice', 'new1', 'tops'), wearCount: 3 }));
+    // Ordinary edits still work.
+    await assertSucceeds(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { laundryStatus: 'dirty', updatedAt: now + 1 }));
+  });
+});
+
+describe('wear history: editing, undo and delete', () => {
+  test('only the note can be edited', async () => {
+    await recordWear(alice(), 'alice', wearEntry('alice', 'w1', BASE));
+    const ref = entryRef(alice(), 'alice', 'w1');
+    await assertSucceeds(updateDoc(ref, { notes: 'Toplantı', updatedAt: now + 10 }));
+    await assertFails(updateDoc(ref, { notes: 'x'.repeat(501), updatedAt: now + 11 }));
+    await assertFails(updateDoc(ref, { wornAt: now - 1000, updatedAt: now + 11 }));
+    await assertFails(updateDoc(ref, { dirtyItemIds: ['top1'], updatedAt: now + 11 }));
+    await assertFails(updateDoc(ref, { ownerId: 'bob', updatedAt: now + 11 }));
+  });
+
+  test('entry and key are only removed together', async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    await recordWear(alice(), 'alice', data);
+    await assertFails(deleteDoc(entryRef(alice(), 'alice', 'w1')));
+    await assertFails(deleteDoc(wearKeyRef(alice(), 'alice', DAY, BASE)));
+    await assertFails(setDoc(wearKeyRef(alice(), 'alice', DAY, BASE), { entryId: 'other' }));
+    await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: false }));
+    // Garments stay; counter back to 0.
+    const top = (await getDoc(garmentRef(alice(), 'alice', 'top1'))).data();
+    assert.equal(top.wearCount, 0);
+  });
+
+  test('undo only reverts laundry still owned by the record', async () => {
+    const data = wearEntry('alice', 'w1', BASE, { dirtyItemIds: ['top1', 'bottom1'] });
+    await recordWear(alice(), 'alice', data);
+    // Meanwhile (another device): top1 washed and marked dirty again by hand.
+    await assertSucceeds(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { laundryStatus: 'clean', laundryMutationId: null, updatedAt: now + 3 }));
+    await assertSucceeds(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { laundryStatus: 'dirty', updatedAt: now + 4 }));
+    await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: true }));
+    const top = (await getDoc(garmentRef(alice(), 'alice', 'top1'))).data();
+    const bottom = (await getDoc(garmentRef(alice(), 'alice', 'bottom1'))).data();
+    assert.equal(top.laundryStatus, 'dirty');     // later change kept
+    assert.equal(bottom.laundryStatus, 'clean');  // reverted
+    assert.equal(top.wearCount, 0);
+  });
+
+  test('history survives a deleted garment and can still be removed', async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    await recordWear(alice(), 'alice', data);
+    await assertSucceeds(deleteDoc(garmentRef(alice(), 'alice', 'shoe1')));
+    assert.equal((await getDoc(entryRef(alice(), 'alice', 'w1'))).exists(), true);
+    await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: true }));
   });
 });

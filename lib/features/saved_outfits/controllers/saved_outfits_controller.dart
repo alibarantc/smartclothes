@@ -222,6 +222,20 @@ class SavedOutfitsController extends ChangeNotifier {
     _notify();
   }
 
+  /// Applies garments changed elsewhere (e.g. a wear moved them to the
+  /// laundry) without reading the wardrobe again.
+  void applyGarmentUpdates(List<ClothingItem> items) {
+    final owner = _ownerId;
+    final current = _wardrobeById;
+    if (owner == null || current == null) return;
+    final next = {...current};
+    for (final item in items) {
+      if (item.ownerId == owner) next[item.id] = item;
+    }
+    _wardrobeById = next;
+    _notify();
+  }
+
   /// Re-reads only the wardrobe, e.g. after a garment was edited.
   Future<void> refreshWardrobe() async {
     final owner = _ownerId;

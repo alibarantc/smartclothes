@@ -12,6 +12,11 @@ import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
 import 'package:smartclothes/features/wardrobe/widgets/garment_photo.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
+import 'package:smartclothes/features/wear_history/models/wear_history_entry.dart';
+import 'package:smartclothes/features/wear_history/presentation/widgets/wear_confirm_sheet.dart';
+import 'package:smartclothes/features/wear_history/presentation/widgets/wear_formatting.dart';
+import 'package:smartclothes/features/wear_history/services/wear_tracking_service.dart';
 
 /// One saved outfit with its current garments (live from the wardrobe),
 /// availability, and favourite / edit / delete actions.
@@ -22,9 +27,13 @@ class SavedOutfitDetailScreen extends StatefulWidget {
     required this.outfitId,
     this.images,
     this.wardrobeRepository,
+    this.wearHistoryController,
   });
 
   final SavedOutfitsController controller;
+
+  /// Defaults to [WearHistoryController.instance].
+  final WearHistoryController? wearHistoryController;
   final String outfitId;
   final WardrobeImageStore? images;
 
@@ -38,6 +47,8 @@ class SavedOutfitDetailScreen extends StatefulWidget {
 
 class _SavedOutfitDetailScreenState extends State<SavedOutfitDetailScreen> {
   late final WardrobeImageStore? _images;
+  late final WearHistoryController _wear =
+      widget.wearHistoryController ?? WearHistoryController.instance;
   bool _busy = false;
 
   @override
@@ -45,12 +56,39 @@ class _SavedOutfitDetailScreenState extends State<SavedOutfitDetailScreen> {
     super.initState();
     _images = widget.images ?? currentImageStore();
     widget.controller.addListener(_onChanged);
+    _wear.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onChanged);
+    _wear.removeListener(_onChanged);
     super.dispose();
+  }
+
+  Future<void> _wearToday(
+          SavedOutfit outfit, OutfitAvailabilityReport report) =>
+      startWearFlow(
+        context,
+        controller: _wear,
+        images: _images,
+        draft: WearDraft(
+          items: report.items,
+          outfitName: outfit.name,
+          outfitId: outfit.id,
+          source: WearSource.saved,
+        ),
+      );
+
+  /// Most recent record of this outfit within the loaded window.
+  WearHistoryEntry? _lastWear(SavedOutfit outfit) {
+    final fingerprint = WearHistoryEntry.fingerprintOf(outfit.clothingItemIds);
+    for (final entry in _wear.recentEntries) {
+      if (entry.outfitId == outfit.id || entry.fingerprint == fingerprint) {
+        return entry;
+      }
+    }
+    return null;
   }
 
   void _onChanged() {
@@ -231,6 +269,31 @@ class _SavedOutfitDetailScreenState extends State<SavedOutfitDetailScreen> {
                 key: ValueKey('detail-unknown-warning'),
                 text: 'Dolabın okunamadığı için parçaların durumu '
                     'doğrulanamadı.',
+              ),
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const ValueKey('detail-wear-today'),
+                // Missing or unverifiable pieces cannot be recorded; dirty
+                // ones are explained in the sheet (an earlier day works).
+                onPressed: _busy ||
+                        report.status == OutfitAvailability.missing ||
+                        report.status == OutfitAvailability.unknown
+                    ? null
+                    : () => _wearToday(outfit, report),
+                icon: const Icon(Icons.checkroom),
+                label: const Text('Bugün Giydim'),
+              ),
+            ),
+            if (_lastWear(outfit) case final last?)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  'Son giyilme: ${formatDayLabel(last.localDate, _wear.now())}',
+                  key: const ValueKey('detail-last-worn'),
+                  style: theme.textTheme.bodySmall,
+                ),
               ),
             if (outfit.notes != null) ...[
               const SizedBox(height: AppSpacing.md),

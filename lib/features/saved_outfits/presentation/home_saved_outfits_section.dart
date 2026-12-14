@@ -7,8 +7,10 @@ import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_co
 import 'package:smartclothes/features/saved_outfits/presentation/create_outfit_screen.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/saved_outfit_detail_screen.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/saved_outfits_tab.dart';
+import 'package:smartclothes/features/saved_outfits/presentation/wear_saved_outfit.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
 import 'package:smartclothes/features/wardrobe/widgets/garment_photo.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
 
 /// "Kaydedilen Kombinler" on the home screen: the three newest saved
 /// outfits, or a prompt to create or save one. Hidden when there is no
@@ -20,7 +22,11 @@ class HomeSavedOutfitsSection extends StatefulWidget {
     this.ownerId,
     this.images,
     this.onOpenOutfitsTab,
+    this.wearHistoryController,
   });
+
+  /// Defaults to [WearHistoryController.instance].
+  final WearHistoryController? wearHistoryController;
 
   /// Defaults to [SavedOutfitsController.instance].
   final SavedOutfitsController? controller;
@@ -40,6 +46,8 @@ class HomeSavedOutfitsSection extends StatefulWidget {
 
 class _HomeSavedOutfitsSectionState extends State<HomeSavedOutfitsSection> {
   late SavedOutfitsController _controller;
+  late final WearHistoryController _wear =
+      widget.wearHistoryController ?? WearHistoryController.instance;
   WardrobeImageStore? _images;
 
   @override
@@ -47,6 +55,7 @@ class _HomeSavedOutfitsSectionState extends State<HomeSavedOutfitsSection> {
     super.initState();
     _controller = widget.controller ?? SavedOutfitsController.instance;
     _controller.addListener(_onChanged);
+    _wear.addListener(_onChanged);
     // After the first frame, so loading never notifies during a build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -61,6 +70,7 @@ class _HomeSavedOutfitsSectionState extends State<HomeSavedOutfitsSection> {
   @override
   void dispose() {
     _controller.removeListener(_onChanged);
+    _wear.removeListener(_onChanged);
     super.dispose();
   }
 
@@ -165,6 +175,14 @@ class _HomeSavedOutfitsSectionState extends State<HomeSavedOutfitsSection> {
                 outfit: outfit,
                 images: _images,
                 compact: true,
+                wornToday: wornToday(_wear, outfit),
+                onWear: () => wearSavedOutfit(
+                  context,
+                  saved: controller,
+                  outfit: outfit,
+                  images: _images,
+                  wear: _wear,
+                ),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => SavedOutfitDetailScreen(

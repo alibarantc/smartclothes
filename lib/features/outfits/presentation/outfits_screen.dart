@@ -16,6 +16,11 @@ import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_labels.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
+import 'package:smartclothes/features/wear_history/models/wear_history_entry.dart';
+import 'package:smartclothes/features/wear_history/presentation/wear_history_screen.dart';
+import 'package:smartclothes/features/wear_history/presentation/widgets/wear_confirm_sheet.dart';
+import 'package:smartclothes/features/wear_history/services/wear_tracking_service.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
 import 'package:smartclothes/features/wardrobe/widgets/garment_photo.dart';
 import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
@@ -36,6 +41,7 @@ class OutfitsScreen extends StatefulWidget {
     this.savedOutfitsController,
     this.savedOutfitRepository,
     this.images,
+    this.wearHistoryController,
   });
 
   final bool isActive;
@@ -55,6 +61,10 @@ class OutfitsScreen extends StatefulWidget {
   final SavedOutfitRepository? savedOutfitRepository;
   final WardrobeImageStore? images;
 
+  /// Wear history used for "Bugün Giydim" and usage-aware ranking.
+  /// Defaults to [WearHistoryController.instance].
+  final WearHistoryController? wearHistoryController;
+
   @override
   State<OutfitsScreen> createState() => _OutfitsScreenState();
 }
@@ -71,6 +81,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
   String? _error;
   late WeatherController _weather;
   late SavedOutfitsController _saved;
+  late WearHistoryController _wear;
   late final TabController _tabs = TabController(length: 3, vsync: this);
   WardrobeImageStore? _images;
 
@@ -82,6 +93,9 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     _saved = widget.savedOutfitsController ?? SavedOutfitsController.instance;
     _saved.addListener(_onSavedChanged);
     _saved.requestedTab.addListener(_onTabRequested);
+    _wear = widget.wearHistoryController ?? WearHistoryController.instance;
+    _wear.addListener(_onSavedChanged);
+    _wear.addGarmentListener(_onGarmentsChanged);
     _images = widget.images;
     if (widget.isActive) _reload();
     WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequested());
@@ -92,12 +106,25 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     _weather.removeListener(_onWeatherChanged);
     _saved.removeListener(_onSavedChanged);
     _saved.requestedTab.removeListener(_onTabRequested);
+    _wear.removeListener(_onSavedChanged);
+    _wear.removeGarmentListener(_onGarmentsChanged);
     _tabs.dispose();
     super.dispose();
   }
 
   void _onSavedChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// A wear (or undo) moved garments to/from the laundry: recommendations
+  /// and saved-outfit availability follow without another read.
+  void _onGarmentsChanged(List<ClothingItem> changed) {
+    _saved.applyGarmentUpdates(changed);
+    if (!mounted) return;
+    final byId = {for (final item in changed) item.id: item};
+    setState(() {
+      _wardrobe = [for (final item in _wardrobe) byId[item.id] ?? item];
+    });
   }
 
   /// Opens the sub-tab the home screen asked for ("Tümünü Gör").
@@ -165,6 +192,11 @@ class _OutfitsScreenState extends State<OutfitsScreen>
       // later visits only refresh their availability from this wardrobe.
       final ownedGarments =
           garments.where((item) => item.ownerId == owner).toList();
+      // Wear history: one bounded read per account, sharing this wardrobe.
+      unawaited(_wear.initialize(
+        owner,
+        wardrobeItems: owner == null ? null : ownedGarments,
+      ));
       if (_saved.ownerId == owner && _saved.isReady && owner != null) {
         _saved.updateWardrobe(owner, ownedGarments);
       } else {
@@ -376,6 +408,30 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     }
   }
 
+  bool _wornToday(List<ClothingItem> items) {
+    final fingerprint =
+        WearHistoryEntry.fingerprintOf(items.map((item) => item.id));
+    return _wear.todaysEntries
+        .any((entry) => entry.fingerprint == fingerprint);
+  }
+
+  Future<void> _wearSuggestion(SuggestedOutfit suggested) async {
+    final ids = suggested.items.map((item) => item.id).toList();
+    final saved = _saved.byFingerprint(SavedOutfit.fingerprintOf(ids));
+    await startWearFlow(
+      context,
+      controller: _wear,
+      images: _images,
+      draft: WearDraft(
+        items: suggested.items,
+        outfitName:
+            saved?.name ?? defaultOutfitName(suggested.items.first.name),
+        outfitId: saved?.id,
+        source: WearSource.recommended,
+      ),
+    );
+  }
+
   String _missingPieces() {
     final clean = _wardrobe
         .where((item) => item.laundryStatus == LaundryStatus.clean)
@@ -417,6 +473,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
             occasion: _occasion,
             personalization: _personalization,
             weather: weather,
+            usage: _wear.ownerId == owner ? _wear.usageContext : null,
           );
     final missingOuterwear = weather != null &&
         owner != null &&
@@ -432,6 +489,17 @@ class _OutfitsScreenState extends State<OutfitsScreen>
         title: const Text('Kombinlerim'),
         centerTitle: false,
         actions: [
+          IconButton(
+            key: const ValueKey('open-wear-history'),
+            tooltip: 'Kullanım Geçmişi',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => WearHistoryScreen(
+                controller: _wear,
+                images: _images,
+              ),
+            )),
+          ),
           IconButton(
             key: const ValueKey('reload-outfit-suggestions'),
             tooltip: 'Kombinleri Yenile',
@@ -641,6 +709,15 @@ class _OutfitsScreenState extends State<OutfitsScreen>
                                     children: suggested.reasons.map((reason) =>
                                         Chip(label: Text(reason))).toList(),
                                   ),
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: WearTodayButton(
+                                      key: ValueKey('wear-suggestion-${entry.key}'),
+                                      worn: _wornToday(suggested.items),
+                                      onPressed: () =>
+                                          _wearSuggestion(suggested),
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -649,11 +726,16 @@ class _OutfitsScreenState extends State<OutfitsScreen>
                       ],
                     ],
                   ),
-            SavedOutfitsTab(controller: _saved, images: _images),
+            SavedOutfitsTab(
+              controller: _saved,
+              images: _images,
+              wearHistoryController: _wear,
+            ),
             SavedOutfitsTab(
               controller: _saved,
               favoritesOnly: true,
               images: _images,
+              wearHistoryController: _wear,
             ),
           ],
         ),

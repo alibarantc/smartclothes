@@ -11,6 +11,7 @@ class SuggestedOutfit {
     required this.reasons,
     this.weatherScore = 0,
     this.weatherSignals = const <WeatherSignal>{},
+    this.usageScore = 0,
   });
 
   /// Stable combination key of the original wardrobe garment ids.
@@ -24,6 +25,9 @@ class SuggestedOutfit {
 
   /// Weather facts behind the weather reasons in [reasons].
   final Set<WeatherSignal> weatherSignals;
+
+  /// Wear-history part of [score]; 0 without history.
+  final int usageScore;
 
   /// The best available pieces still do not suit today's weather.
   bool get isWeatherCompromise => weatherScore < 0;

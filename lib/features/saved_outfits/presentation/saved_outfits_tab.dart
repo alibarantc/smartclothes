@@ -4,8 +4,11 @@ import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_co
 import 'package:smartclothes/features/saved_outfits/models/saved_outfit.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/create_outfit_screen.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/saved_outfit_detail_screen.dart';
+import 'package:smartclothes/features/saved_outfits/presentation/wear_saved_outfit.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/widgets/outfit_widgets.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
+import 'package:smartclothes/features/wear_history/presentation/widgets/wear_confirm_sheet.dart';
 
 enum SavedOutfitSort {
   newest('En yeni'),
@@ -25,11 +28,15 @@ class SavedOutfitsTab extends StatefulWidget {
     required this.controller,
     this.favoritesOnly = false,
     this.images,
+    this.wearHistoryController,
   });
 
   final SavedOutfitsController controller;
   final bool favoritesOnly;
   final WardrobeImageStore? images;
+
+  /// Defaults to [WearHistoryController.instance].
+  final WearHistoryController? wearHistoryController;
 
   @override
   State<SavedOutfitsTab> createState() => _SavedOutfitsTabState();
@@ -40,6 +47,8 @@ class _SavedOutfitsTabState extends State<SavedOutfitsTab>
   final TextEditingController _search = TextEditingController();
   String _query = '';
   SavedOutfitSort _sort = SavedOutfitSort.newest;
+  late final WearHistoryController _wear =
+      widget.wearHistoryController ?? WearHistoryController.instance;
 
   @override
   bool get wantKeepAlive => true;
@@ -48,6 +57,7 @@ class _SavedOutfitsTabState extends State<SavedOutfitsTab>
   void initState() {
     super.initState();
     widget.controller.addListener(_onChanged);
+    _wear.addListener(_onChanged);
   }
 
   @override
@@ -62,6 +72,7 @@ class _SavedOutfitsTabState extends State<SavedOutfitsTab>
   @override
   void dispose() {
     widget.controller.removeListener(_onChanged);
+    _wear.removeListener(_onChanged);
     _search.dispose();
     super.dispose();
   }
@@ -250,6 +261,14 @@ class _SavedOutfitsTabState extends State<SavedOutfitsTab>
                 images: widget.images,
                 onTap: () => _open(outfit),
                 onToggleFavorite: () => _toggleFavorite(outfit),
+                wornToday: wornToday(_wear, outfit),
+                onWear: () => wearSavedOutfit(
+                  context,
+                  saved: controller,
+                  outfit: outfit,
+                  images: widget.images,
+                  wear: _wear,
+                ),
               ),
           ],
         ],
@@ -268,12 +287,18 @@ class SavedOutfitCard extends StatelessWidget {
     this.onToggleFavorite,
     this.images,
     this.compact = false,
+    this.onWear,
+    this.wornToday = false,
   });
 
   final SavedOutfitsController controller;
   final SavedOutfit outfit;
   final VoidCallback onTap;
   final VoidCallback? onToggleFavorite;
+
+  /// "Bugün Giydim"; hidden when `null`.
+  final VoidCallback? onWear;
+  final bool wornToday;
   final WardrobeImageStore? images;
   final bool compact;
 
@@ -324,6 +349,13 @@ class SavedOutfitCard extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onWear != null)
+                WearTodayButton(
+                  key: ValueKey('wear-saved-${outfit.id}'),
+                  compact: true,
+                  worn: wornToday,
+                  onPressed: canStartWear(report.status) ? onWear : null,
+                ),
               if (onToggleFavorite != null)
                 IconButton(
                   key: ValueKey('saved-favorite-${outfit.id}'),

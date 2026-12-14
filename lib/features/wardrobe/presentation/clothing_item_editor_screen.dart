@@ -9,6 +9,8 @@ import 'package:smartclothes/features/wardrobe/models/clothing_labels.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
 import 'package:smartclothes/features/wardrobe/services/wardrobe_photo_service.dart';
+import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
+import 'package:smartclothes/features/wear_history/presentation/widgets/garment_usage_section.dart';
 
 /// One selected, validated photo. No image bytes enter SharedPreferences.
 class PickedWardrobePhoto {
@@ -27,7 +29,12 @@ class ClothingItemEditorScreen extends StatefulWidget {
     required this.images,
     this.existing,
     this.pickPhoto,
+    this.wearHistoryController,
   });
+
+  /// Usage section and single-item "Bugün Giydim" for existing garments.
+  /// Defaults to [WearHistoryController.instance].
+  final WearHistoryController? wearHistoryController;
 
   final String ownerId;
   final WardrobeRepository repository;
@@ -51,6 +58,12 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
   late Set<ClothingOccasion> _occasions;
   late bool _isFavorite;
   late LaundryStatus _laundryStatus;
+
+  /// The stored garment; follows wears recorded while this screen is open
+  /// so saving never overwrites newer counters or laundry state.
+  late ClothingItem? _base = widget.existing;
+  late final WearHistoryController _wear =
+      widget.wearHistoryController ?? WearHistoryController.instance;
   late Set<ClothingStyle> _styles;
   // Optional weather metadata. null = unknown (never assumed false).
   ClothingSubtype? _subtype;
@@ -87,10 +100,28 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
         ownerId: widget.ownerId, itemId: old!.id,
       );
     }
+    if (old != null) _wear.addGarmentListener(_onGarmentsChanged);
+  }
+
+  /// A wear (or undo) changed this garment: take the new counters, and the
+  /// new laundry state unless the user already changed the switch here.
+  void _onGarmentsChanged(List<ClothingItem> changed) {
+    final base = _base;
+    if (base == null || !mounted) return;
+    for (final item in changed) {
+      if (item.id != base.id || item.ownerId != base.ownerId) continue;
+      setState(() {
+        if (_laundryStatus == base.laundryStatus) {
+          _laundryStatus = item.laundryStatus;
+        }
+        _base = item;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _wear.removeGarmentListener(_onGarmentsChanged);
     _nameController.dispose();
     _colorController.dispose();
     _brandController.dispose();
@@ -160,7 +191,7 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
   Future<void> _save() async {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
-    final previous = widget.existing;
+    final previous = _base;
     final now = DateTime.now().toUtc();
     final id = previous?.id ??
         'item_${now.microsecondsSinceEpoch}';
@@ -198,6 +229,16 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
         isWaterproof: _isWaterproof,
         isWindproof: _isWindproof,
         isBreathable: _isBreathable,
+        // Usage counters belong to the wear history; editing never resets
+        // them. A laundry change here detaches the garment from the wear
+        // that dirtied it, so undoing that wear will not revert this edit.
+        wearCount: previous?.wearCount ?? 0,
+        lastWornAt: previous?.lastWornAt,
+        lastWearEntryId: previous?.lastWearEntryId,
+        laundryMutationId: previous != null &&
+                previous.laundryStatus == _laundryStatus
+            ? previous.laundryMutationId
+            : null,
         createdAt: previous?.createdAt ?? now,
         updatedAt: now,
       );
@@ -536,6 +577,13 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen> {
                             : (value) => setState(() => _isFavorite = value),
                       ),
                       _weatherDetails(),
+                      if (_base != null)
+                        GarmentUsageSection(
+                          item: _base!,
+                          controller: _wear,
+                          images: widget.images,
+                          enabled: !_saving,
+                        ),
                     ],
                   ),
                 ),
