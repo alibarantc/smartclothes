@@ -481,6 +481,8 @@ function recordWear(db, uid, data, { skipKey = false, garmentPatch = {} } = {}) 
  *  garment to clean only if it is still dirty because of this entry. */
 function removeWear(db, uid, data, { revertLaundry }) {
   return runTransaction(db, async (tx) => {
+    // Like the app: a record that is already gone is a no-op.
+    if (!(await tx.get(entryRef(db, uid, data.id))).exists()) return false;
     const garments = [];
     for (const id of data.clothingItemIds) {
       garments.push(await tx.get(garmentRef(db, uid, id)));
@@ -501,6 +503,7 @@ function removeWear(db, uid, data, { revertLaundry }) {
         updatedAt: now + 2,
       });
     }
+    return true;
   });
 }
 
@@ -676,5 +679,188 @@ describe('wear history: editing, undo and delete', () => {
     await assertSucceeds(deleteDoc(garmentRef(alice(), 'alice', 'shoe1')));
     assert.equal((await getDoc(entryRef(alice(), 'alice', 'w1'))).exists(), true);
     await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: true }));
+  });
+});
+
+describe('wear history: concurrent removal', () => {
+  test('undo and delete of the same record at once count only once', async () => {
+    const data = wearEntry('alice', 'w1', BASE, { dirtyItemIds: ['top1'] });
+    await recordWear(alice(), 'alice', data);
+    const other = env.authenticatedContext('alice').firestore();
+    const results = await Promise.allSettled([
+      removeWear(alice(), 'alice', data, { revertLaundry: true }),
+      removeWear(other, 'alice', data, { revertLaundry: false }),
+    ]);
+    // Exactly one removal is applied. The other one either sees the record
+    // gone (no-op) or is refused as a whole (the app then re-reads and
+    // reports "already removed"); it never writes anything.
+    assert.equal(results.filter((r) => r.status === 'fulfilled' && r.value === true).length, 1);
+    for (const r of results) {
+      if (r.status === 'rejected') assert.equal(r.reason.code, 'permission-denied');
+    }
+    const top = (await getDoc(garmentRef(alice(), 'alice', 'top1'))).data();
+    assert.equal(top.wearCount, 0);
+    assert.equal((await getDoc(entryRef(alice(), 'alice', 'w1'))).exists(), false);
+  });
+
+  test('removing two records of one garment at once keeps the counter right', async () => {
+    const a = wearEntry('alice', 'wa', BASE);
+    const b = wearEntry('alice', 'wb', ['top1', 'dress1'],
+      { localDate: '2025-12-12', wornAt: now - 86400000 });
+    await recordWear(alice(), 'alice', a);
+    await recordWear(alice(), 'alice', b);
+    assert.equal((await getDoc(garmentRef(alice(), 'alice', 'top1'))).data().wearCount, 2);
+    const other = env.authenticatedContext('alice').firestore();
+    await Promise.all([
+      removeWear(alice(), 'alice', a, { revertLaundry: true }),
+      removeWear(other, 'alice', b, { revertLaundry: true }),
+    ]);
+    assert.equal((await getDoc(garmentRef(alice(), 'alice', 'top1'))).data().wearCount, 0);
+  });
+
+  test('a stale counter write is rejected after a concurrent removal', async () => {
+    const data = wearEntry('alice', 'w1', BASE);
+    await recordWear(alice(), 'alice', data);
+    await removeWear(alice(), 'alice', data, { revertLaundry: false });
+    // Replaying the decrement without removing a record is refused.
+    await assertFails(updateDoc(garmentRef(alice(), 'alice', 'top1'),
+      { wearCount: -1, lastWearEntryId: 'w1', updatedAt: now + 9 }));
+    await assertFails(updateDoc(garmentRef(alice(), 'alice', 'shoe1'),
+      { wearCount: 1, lastWearEntryId: 'w1', updatedAt: now + 9 }));
+  });
+
+  test('undo leaves later laundry changes on other garments alone', async () => {
+    const data = wearEntry('alice', 'w1', BASE, { dirtyItemIds: ['top1', 'bottom1'] });
+    await recordWear(alice(), 'alice', data);
+    // bottom1 washed and dirtied again by a later wear (another record).
+    await assertSucceeds(updateDoc(garmentRef(alice(), 'alice', 'bottom1'),
+      { laundryStatus: 'clean', laundryMutationId: null, updatedAt: now + 3 }));
+    const later = wearEntry('alice', 'w2', ['bottom1', 'dress1'],
+      { localDate: '2025-12-14', wornAt: now + 1000, dirtyItemIds: ['bottom1'] });
+    await assertSucceeds(recordWear(alice(), 'alice', later));
+    await assertSucceeds(removeWear(alice(), 'alice', data, { revertLaundry: true }));
+    const bottom = (await getDoc(garmentRef(alice(), 'alice', 'bottom1'))).data();
+    assert.equal(bottom.laundryStatus, 'dirty');
+    assert.equal(bottom.laundryMutationId, 'w2');
+    assert.equal(bottom.wearCount, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stil Kutusu (Commit #17)
+// ---------------------------------------------------------------------------
+
+const wishRef = (db, uid, id) => doc(db, `users/${uid}/styleBoxWishlist/${id}`);
+const feedbackRef = (db, uid, id) => doc(db, `users/${uid}/styleBoxFeedback/${id}`);
+const wish = (uid, id, extra = {}) =>
+  ({ ownerId: uid, templateId: id, createdAt: now, updatedAt: now, ...extra });
+const feedback = (uid, id, extra = {}) => ({
+  ownerId: uid, templateId: id, feedbackType: 'notInterested',
+  linkedClothingItemId: null, createdAt: now, updatedAt: now, ...extra,
+});
+
+describe('style box: wishlist', () => {
+  test('owner can add, read and remove', async () => {
+    const ref = wishRef(alice(), 'alice', 'top-white-basic-tee');
+    await assertSucceeds(setDoc(ref, wish('alice', 'top-white-basic-tee')));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(getDocs(collection(alice(), 'users/alice/styleBoxWishlist')));
+    await assertSucceeds(updateDoc(ref, { updatedAt: now + 5 }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('signed-out users and other users are refused', async () => {
+    await assertSucceeds(setDoc(wishRef(alice(), 'alice', 'acc-belt'), wish('alice', 'acc-belt')));
+    await assertFails(getDoc(wishRef(anon(), 'alice', 'acc-belt')));
+    await assertFails(setDoc(wishRef(anon(), 'alice', 'acc-bag'), wish('alice', 'acc-bag')));
+    await assertFails(getDoc(wishRef(bob(), 'alice', 'acc-belt')));
+    await assertFails(getDocs(collection(bob(), 'users/alice/styleBoxWishlist')));
+    await assertFails(setDoc(wishRef(bob(), 'alice', 'acc-bag'), wish('alice', 'acc-bag')));
+    await assertFails(setDoc(wishRef(bob(), 'alice', 'acc-bag'), wish('bob', 'acc-bag')));
+    await assertFails(deleteDoc(wishRef(bob(), 'alice', 'acc-belt')));
+  });
+
+  test('invalid fields and identities are rejected', async () => {
+    const id = 'shoe-loafer';
+    const ref = wishRef(alice(), 'alice', id);
+    for (const bad of [
+      wish('bob', id),                       // foreign owner
+      wish('alice', 'shoe-classic'),         // templateId ≠ document
+      wish('alice', id, { createdAt: 'x' }),
+      wish('alice', id, { updatedAt: now - 1 }),
+      wish('alice', id, { price: 100 }),     // unknown field
+    ]) {
+      await assertFails(setDoc(ref, bad));
+    }
+    await assertFails(setDoc(wishRef(alice(), 'alice', 'Bad_ID!'), wish('alice', 'Bad_ID!')));
+    await assertSucceeds(setDoc(ref, wish('alice', id)));
+    // Immutable after creation.
+    await assertFails(updateDoc(ref, { ownerId: 'bob' }));
+    await assertFails(updateDoc(ref, { templateId: 'shoe-classic' }));
+    await assertFails(updateDoc(ref, { createdAt: now + 1, updatedAt: now + 1 }));
+  });
+});
+
+describe('style box: feedback', () => {
+  test('hide and restore', async () => {
+    const ref = feedbackRef(alice(), 'alice', 'outer-raincoat');
+    await assertSucceeds(setDoc(ref, feedback('alice', 'outer-raincoat')));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test('"already owned" links only to the user\'s own garment', async () => {
+    const id = 'top-white-basic-tee';
+    const ref = feedbackRef(alice(), 'alice', id);
+    await assertSucceeds(setDoc(ref, feedback('alice', id,
+      { feedbackType: 'alreadyOwned', linkedClothingItemId: 'top1' })));
+    await assertSucceeds(updateDoc(ref, { linkedClothingItemId: null, updatedAt: now + 3 }));
+    // Missing garment, another user's garment, hidden + link.
+    await assertFails(updateDoc(ref, { linkedClothingItemId: 'ghost', updatedAt: now + 4 }));
+    await assertFails(updateDoc(ref, { linkedClothingItemId: 'bobtop', updatedAt: now + 4 }));
+    await assertFails(setDoc(feedbackRef(alice(), 'alice', 'acc-bag'), feedback('alice', 'acc-bag',
+      { feedbackType: 'notInterested', linkedClothingItemId: 'top1' })));
+  });
+
+  test('invalid feedback is rejected', async () => {
+    const id = 'acc-scarf';
+    const ref = feedbackRef(alice(), 'alice', id);
+    for (const bad of [
+      feedback('alice', id, { feedbackType: 'love' }),
+      feedback('bob', id),
+      feedback('alice', 'acc-belt'),
+      feedback('alice', id, { linkedClothingItemId: 42, feedbackType: 'alreadyOwned' }),
+      feedback('alice', id, { score: 99 }),
+    ]) {
+      await assertFails(setDoc(ref, bad));
+    }
+    const { linkedClothingItemId, ...withoutLink } = feedback('alice', id);
+    await assertFails(setDoc(ref, withoutLink));
+    await assertFails(setDoc(feedbackRef(bob(), 'alice', id), feedback('alice', id)));
+    await assertFails(getDoc(feedbackRef(bob(), 'alice', id)));
+    await assertFails(getDoc(feedbackRef(anon(), 'alice', id)));
+  });
+
+  test('feedback and wishlist removal in one write', async () => {
+    const id = 'shoe-white-sneaker';
+    const db = alice();
+    await assertSucceeds(setDoc(wishRef(db, 'alice', id), wish('alice', id)));
+    const batch = writeBatch(db);
+    batch.set(feedbackRef(db, 'alice', id), feedback('alice', id,
+      { feedbackType: 'alreadyOwned', linkedClothingItemId: 'shoe1' }));
+    batch.delete(wishRef(db, 'alice', id));
+    await assertSucceeds(batch.commit());
+    assert.equal((await getDoc(wishRef(db, 'alice', id))).exists(), false);
+  });
+
+  test('earlier collections keep their rules', async () => {
+    // Stil Kutusu adds no path into garments, outfits or history.
+    await assertFails(setDoc(doc(alice(), 'users/alice/styleBoxCache/x'), { a: 1 }));
+    // A virtual candidate ID can never become a garment, even when the
+    // document is otherwise valid.
+    const virtualId = 'stylebox-candidate:top-polo';
+    await assertFails(setDoc(doc(alice(), `users/alice/wardrobeItems/${virtualId}`),
+      garment('alice', virtualId, 'tops')));
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/wardrobeItems/real-polo'),
+      garment('alice', 'real-polo', 'tops')));
   });
 });

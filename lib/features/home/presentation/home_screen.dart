@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
+import 'package:smartclothes/features/style_box/controllers/style_box_controller.dart';
+import 'package:smartclothes/features/style_box/presentation/home_style_box_section.dart';
 import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
 import 'package:smartclothes/features/wear_history/presentation/home_usage_summary.dart';
 import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_controller.dart';
@@ -18,6 +20,7 @@ class HomeScreen extends StatelessWidget {
     this.weatherController,
     this.savedOutfitsController,
     this.wearHistoryController,
+    this.styleBoxController,
   });
 
   /// Optional callback to navigate to a specific tab index in the main shell.
@@ -33,6 +36,9 @@ class HomeScreen extends StatelessWidget {
 
   /// Defaults to [WearHistoryController.instance].
   final WearHistoryController? wearHistoryController;
+
+  /// Defaults to [StyleBoxController.instance].
+  final StyleBoxController? styleBoxController;
 
   @override
   Widget build(BuildContext context) {
@@ -300,75 +306,10 @@ class HomeScreen extends StatelessWidget {
 
               const SizedBox(height: AppSpacing.lg),
 
-              // 6. Stil Kutusu Önizleme Alanı
-              const SmartSectionHeader(
-                title: 'Stil Kutusu',
-                subtitle: 'Dönemsel stil ve trend paketleri',
-              ),
-              SmartCard(
-                child: Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: AppRadius.roundedMd,
-                      ),
-                      child: Icon(
-                        Icons.inventory_2_outlined,
-                        size: 26,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Kişisel Stil Paketi',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.sm,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.surfaceContainerHighest,
-                                  borderRadius: AppRadius.roundedSm,
-                                ),
-                                child: Text(
-                                  'Yakında',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(
-                            'Haftalık ve özel davetler için küratörlü ilham panoları bir sonraki güncellemeyle sunulacak.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              // 6. Stil Kutusu (analiz ana sayfanın açılışını bekletmez)
+              HomeStyleBoxSection(
+                controller: styleBoxController,
+                onAddClothes: () => onNavigateToTab?.call(1),
               ),
 
               const SizedBox(height: AppSpacing.lg),

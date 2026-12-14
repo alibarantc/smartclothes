@@ -301,6 +301,81 @@ void runContract(String name, Setup setup) {
       expect(outfits.map((e) => e.id), ['w4', 'w2']);
     });
 
+    test('last worn date survives 50+ newer records of a sibling garment',
+        () async {
+      // Regression: removal used to look at the 50 newest records of *any*
+      // garment of the outfit, so a rarely worn pair of jeans lost its
+      // previous date when its shoes were worn often.
+      final jeansDay = DateTime(2026, 9, 1);
+      await repository.recordWear(
+          wearEntry('jeans-old', await pick(['top2', 'bottom1', 'shoe1']),
+              day: jeansDay),
+          requireClean: false);
+      for (var i = 0; i < 60; i++) {
+        final day = DateTime(2026, 10, 1).add(Duration(days: i));
+        await repository.recordWear(
+            wearEntry('shoe-$i', await pick(['dress1', 'shoe1']), day: day),
+            requireClean: false);
+      }
+      final latest = wearEntry(
+          'jeans-new', await pick(['top1', 'bottom1', 'shoe1']),
+          day: DateTime(2026, 12, 12));
+      await repository.recordWear(latest, requireClean: false);
+      expect((await garments())['bottom1']!.wearCount, 2);
+
+      await repository.deleteWearEntry('demo', 'jeans-new');
+      final after = await garments();
+      expect(after['bottom1']!.wearCount, 1);
+      expect(
+          after['bottom1']!.lastWornAt,
+          wearEntry('x', await pick(['top2', 'bottom1']), day: jeansDay)
+              .wornAt);
+      expect(after['shoe1']!.lastWornAt,
+          DateTime(2026, 11, 29, 12).toUtc()); // shoe-59
+      expect(after['top1']!.lastWornAt, isNull);
+      expect(after['top1']!.wearCount, 0);
+    });
+
+    test('garment and outfit filters page without gaps or repeats', () async {
+      for (var i = 0; i < 25; i++) {
+        final day = DateTime(2026, 11, 1).add(Duration(days: i));
+        await repository.recordWear(
+          wearEntry('g$i', await pick(['top1', 'bottom1', 'shoe1']),
+              day: day, outfitId: i.isEven ? 'o-even' : null),
+          requireClean: false,
+        );
+        // Same day, same timestamp, other outfit: exercises the id tie-break.
+        await repository.recordWear(
+            wearEntry('h$i', await pick(['dress1', 'shoe1']), day: day),
+            requireClean: false);
+      }
+      Future<List<String>> all({String? garment, String? outfit}) async {
+        final ids = <String>[];
+        WearPageCursor? cursor;
+        do {
+          final page = await repository.listWearHistory('demo',
+              limit: 4,
+              after: cursor,
+              clothingItemId: garment,
+              outfitId: outfit);
+          ids.addAll(page.entries.map((e) => e.id));
+          cursor = page.next;
+        } while (cursor != null);
+        return ids;
+      }
+
+      final jeans = await all(garment: 'bottom1');
+      expect(jeans.length, 25);
+      expect(jeans.toSet().length, 25);
+      expect(jeans.first, 'g24');
+      final shoes = await all(garment: 'shoe1');
+      expect(shoes.length, 50);
+      expect(shoes.toSet().length, 50);
+      expect(shoes.take(2), ['h24', 'g24']);
+      final even = await all(outfit: 'o-even');
+      expect(even, [for (var i = 24; i >= 0; i -= 2) 'g$i']);
+    });
+
     test('accounts are isolated', () async {
       for (final item in basicWardrobe('other')) {
         await wardrobe.saveItem(item);

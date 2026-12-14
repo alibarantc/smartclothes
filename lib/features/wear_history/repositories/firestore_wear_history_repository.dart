@@ -199,8 +199,18 @@ class FirestoreWearHistoryRepository implements WearHistoryRepository {
     String ownerId, {
     int limit = 20,
     WearPageCursor? after,
+    String? clothingItemId,
+    String? outfitId,
   }) async {
-    final base = _history(ownerId)
+    Query<Map<String, dynamic>> filtered = _history(ownerId);
+    if (clothingItemId != null) {
+      filtered =
+          filtered.where('clothingItemIds', arrayContains: clothingItemId);
+    }
+    if (outfitId != null) {
+      filtered = filtered.where('outfitId', isEqualTo: outfitId);
+    }
+    final base = filtered
         .orderBy('wornAt', descending: true)
         .orderBy('id', descending: true);
     // The cursor is applied as `wornAt <= cursor` and records sharing the
@@ -255,7 +265,7 @@ class FirestoreWearHistoryRepository implements WearHistoryRepository {
     return _parseAll(snapshot.docs, ownerId)..sort(compareWearNewestFirst);
   }
 
-  /// Uses the composite index `clothingItemIds CONTAINS, wornAt DESC`.
+  /// Uses the composite index `clothingItemIds CONTAINS, wornAt DESC, id DESC`.
   @override
   Future<List<WearHistoryEntry>> getWearHistoryByGarment(
     String ownerId,
@@ -265,12 +275,13 @@ class FirestoreWearHistoryRepository implements WearHistoryRepository {
     final snapshot = await _history(ownerId)
         .where('clothingItemIds', arrayContains: clothingItemId)
         .orderBy('wornAt', descending: true)
+        .orderBy('id', descending: true)
         .limit(limit)
         .get();
     return _parseAll(snapshot.docs, ownerId);
   }
 
-  /// Uses the composite index `outfitId ASC, wornAt DESC`.
+  /// Uses the composite index `outfitId ASC, wornAt DESC, id DESC`.
   @override
   Future<List<WearHistoryEntry>> getWearHistoryByOutfit(
     String ownerId,
@@ -280,6 +291,7 @@ class FirestoreWearHistoryRepository implements WearHistoryRepository {
     final snapshot = await _history(ownerId)
         .where('outfitId', isEqualTo: outfitId)
         .orderBy('wornAt', descending: true)
+        .orderBy('id', descending: true)
         .limit(limit)
         .get();
     return _parseAll(snapshot.docs, ownerId);
@@ -326,60 +338,119 @@ class FirestoreWearHistoryRepository implements WearHistoryRepository {
     String entryId, {
     required bool revertLaundry,
   }) async {
-    final entryRef = _entry(ownerId, entryId);
-    final before = _parse(await entryRef.get(), ownerId);
-    if (before == null) {
-      return RemoveWearResult(
-          entryId: entryId, garments: const [], wasPresent: false);
-    }
-    // Latest *other* wear per garment (queries cannot run inside a
-    // transaction). A wear recorded concurrently can only make this date
-    // older than reality until that garment's next wear.
-    final others = await _history(ownerId)
-        .where('clothingItemIds', arrayContainsAny: before.clothingItemIds)
-        .orderBy('wornAt', descending: true)
-        .limit(50)
-        .get();
-    final latest = WearGarmentUpdates.latestWear(
-        _parseAll(others.docs, ownerId),
-        excludeId: entryId);
-
-    return _db.runTransaction<RemoveWearResult>((transaction) async {
-      final entry = _parse(await transaction.get(entryRef), ownerId);
-      if (entry == null) {
+    // Queries cannot run inside a transaction, so each garment's latest
+    // *other* record is looked up first and the transaction verifies that
+    // nothing changed in between (the garment's wear counter and the
+    // fallback record). Otherwise it starts over with fresh data.
+    for (var attempt = 0; attempt < _maxRemoveAttempts; attempt++) {
+      final entryRef = _entry(ownerId, entryId);
+      final before = _parse(await entryRef.get(), ownerId);
+      if (before == null) {
         return RemoveWearResult(
             entryId: entryId, garments: const [], wasPresent: false);
       }
-      final now = _now();
-      final updated = <ClothingItem>[];
-      final restored = <String>[];
-      for (final id in entry.clothingItemIds) {
-        final item = _garmentFrom(await transaction.get(_garment(ownerId, id)));
-        // A deleted garment simply has nothing left to update.
-        if (item == null) continue;
-        if (revertLaundry &&
-            WearGarmentUpdates.shouldRevertLaundry(item, entry)) {
-          restored.add(item.id);
+      final plan = await _fallbacks(ownerId, before);
+      try {
+        return await _db.runTransaction<RemoveWearResult>((transaction) async {
+          final entry = _parse(await transaction.get(entryRef), ownerId);
+          if (entry == null) {
+            return RemoveWearResult(
+                entryId: entryId, garments: const [], wasPresent: false);
+          }
+          final garments = <ClothingItem>[];
+          for (final id in entry.clothingItemIds) {
+            final item =
+                _garmentFrom(await transaction.get(_garment(ownerId, id)));
+            // A deleted garment simply has nothing left to update.
+            if (item != null) garments.add(item);
+          }
+          // All reads before writes: confirm the fallbacks still hold.
+          for (final item in garments) {
+            final fallback = plan[item.id];
+            if (fallback == null || fallback.wearCount != item.wearCount) {
+              throw const _StaleRemoval();
+            }
+            final other = fallback.entryId;
+            if (other != null &&
+                !(await transaction.get(_entry(ownerId, other))).exists) {
+              throw const _StaleRemoval();
+            }
+          }
+          final now = _now();
+          final updated = <ClothingItem>[];
+          final restored = <String>[];
+          for (final item in garments) {
+            if (revertLaundry &&
+                WearGarmentUpdates.shouldRevertLaundry(item, entry)) {
+              restored.add(item.id);
+            }
+            updated.add(WearGarmentUpdates.applyRemoval(
+              item,
+              entry,
+              fallbackLastWornAt: plan[item.id]!.wornAt,
+              revertLaundry: revertLaundry,
+              now: now,
+            ));
+          }
+          transaction.delete(entryRef);
+          transaction.delete(_key(ownerId, entry.dedupeKey));
+          for (final item in updated) {
+            transaction.update(_garment(ownerId, item.id), _usageFields(item));
+          }
+          return RemoveWearResult(
+            entryId: entryId,
+            garments: updated,
+            restoredCleanIds: restored,
+          );
+        });
+      } on _StaleRemoval {
+        continue;
+      } on FirebaseException catch (error) {
+        // Another device removed the record first: its write was refused as
+        // a whole (nothing was written), so this undo/delete is a no-op.
+        if ((error.code == 'permission-denied' ||
+                error.code == 'failed-precondition' ||
+                error.code == 'aborted') &&
+            !(await entryRef.get()).exists) {
+          return RemoveWearResult(
+              entryId: entryId, garments: const [], wasPresent: false);
         }
-        updated.add(WearGarmentUpdates.applyRemoval(
-          item,
-          entry,
-          fallbackLastWornAt: latest[item.id],
-          revertLaundry: revertLaundry,
-          now: now,
-        ));
+        rethrow;
       }
-      transaction.delete(entryRef);
-      transaction.delete(_key(ownerId, entry.dedupeKey));
-      for (final item in updated) {
-        transaction.update(_garment(ownerId, item.id), _usageFields(item));
-      }
-      return RemoveWearResult(
-        entryId: entryId,
-        garments: updated,
-        restoredCleanIds: restored,
+    }
+    throw StateError('Kayıt şu an kaldırılamadı; tekrar dene.');
+  }
+
+  static const _maxRemoveAttempts = 5;
+
+  /// For each garment of [entry]: its wear counter now and its latest record
+  /// other than [entry]. Two newest records per garment are enough (one of
+  /// them may be [entry]), so the result never depends on how often the
+  /// other garments of the outfit were worn.
+  Future<Map<String, _Fallback>> _fallbacks(
+      String ownerId, WearHistoryEntry entry) async {
+    final results = await Future.wait(entry.clothingItemIds.map((id) async {
+      final garment = _garmentFrom(await _garment(ownerId, id).get());
+      if (garment == null) return null;
+      final latest = await _history(ownerId)
+          .where('clothingItemIds', arrayContains: id)
+          .orderBy('wornAt', descending: true)
+          .orderBy('id', descending: true)
+          .limit(2)
+          .get();
+      final other = _parseAll(latest.docs, ownerId)
+          .where((candidate) => candidate.id != entry.id)
+          .firstOrNull;
+      return MapEntry(
+        id,
+        _Fallback(
+          wearCount: garment.wearCount,
+          entryId: other?.id,
+          wornAt: other?.wornAt,
+        ),
       );
-    });
+    }));
+    return Map.fromEntries(results.nonNulls);
   }
 
   @override
@@ -387,6 +458,18 @@ class FirestoreWearHistoryRepository implements WearHistoryRepository {
     final aggregate = await _history(ownerId).count().get();
     return aggregate.count ?? 0;
   }
+}
+
+class _StaleRemoval implements Exception {
+  const _StaleRemoval();
+}
+
+class _Fallback {
+  const _Fallback({required this.wearCount, this.entryId, this.wornAt});
+
+  final int wearCount;
+  final String? entryId;
+  final DateTime? wornAt;
 }
 
 class _Duplicate {

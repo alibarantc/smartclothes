@@ -131,6 +131,13 @@ ve idempotenttir.
   yüzünden kirliyse (`laundryStatus == dirty` ve
   `laundryMutationId == entryId`) temize döner. Arada yıkanıp tekrar kirliye
   alınmış parça olduğu gibi kalır. İkinci kez çağırmak hiçbir şey değiştirmez.
+* **Son giyilme tarihi:** Kaldırılan kayıt bir parçanın en yeni kaydıysa,
+  o parçanın kalan en yeni kaydı parça başına ayrı bir sorguyla bulunur
+  (`clothingItemIds array-contains`, en yeni 2 kayıt). Sonuç kombindeki
+  diğer parçaların ne kadar sık giyildiğine bağlı değildir; tüm geçmiş
+  taranmaz. Transaction, sorgudan sonra parçanın `wearCount` değerinin
+  değişmediğini ve bulunan kaydın hâlâ var olduğunu doğrular; eşzamanlı bir
+  kayıt/silme olduysa işlem güncel verilerle baştan yapılır (en fazla 5 kez).
 * **Sil** (`deleteWearEntry`): onay ister; kayıt ve anahtarı silinir, sayaçlar
   güncellenir, çamaşır durumu değişmez. Kıyafetler ve kombinler asla silinmez.
 
@@ -220,8 +227,10 @@ gevşetilmedi.
 `firestore.indexes.json`:
 
 * `wearHistory (wornAt DESC, id DESC)` — sayfalı liste
-* `wearHistory (clothingItemIds CONTAINS, wornAt DESC)` — parça geçmişi
-* `wearHistory (outfitId ASC, wornAt DESC)` — kombin geçmişi
+* `wearHistory (clothingItemIds CONTAINS, wornAt DESC, id DESC)` — parça
+  geçmişi (sayfalı filtre), son kayıtlar ve geri almada "son giyilme" araması
+* `wearHistory (outfitId ASC, wornAt DESC, id DESC)` — kombin geçmişi
+  (sayfalı filtre)
 
 `localDate` aralık sorgusu tek alanlıdır, otomatik indeks yeterlidir.
 Canlıya almak için: `firebase deploy --only firestore:rules,firestore:indexes`.
@@ -259,8 +268,13 @@ kurallar yalnızca emulator testleriyle doğrulanır.
 ## Bilinen sınırlamalar
 
 * Çevrimdışı kayıt kuyruğu yoktur; bağlantı gelince kullanıcı tekrar dener.
+  (Sonraki geliştirme: idempotent bir çevrimdışı kuyruk — kayıt kimliği
+  zaten sabit olduğu için tekrar gönderim güvenlidir.)
 * Geçmişte değiştirilen parça adı/fotoğrafı eski kayıtlarda anlık görüntü
   olarak kalır (bilinçli tercih).
-* `manual` kaynağı için ayrı bir giriş noktası henüz yok.
-* Kombin/parça filtresi en yeni 100 kaydı gösterir.
+* `manual` kaynağı için ayrı bir giriş noktası henüz yok. (Sonraki
+  geliştirme: kayıtlı olmayan, elle seçilmiş parçalarla bağımsız geçmiş
+  kaydı.)
+* Kombin ve parça filtreleri imleç (cursor) tabanlı sayfalanır; üst sınır
+  yoktur. Tarih aralığı filtreleri aralığın tamamını tek seferde okur.
 * Takvim ay başına bir sorgu yapar ve oturum boyunca önbellekte tutar.

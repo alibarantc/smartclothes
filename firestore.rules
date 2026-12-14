@@ -25,6 +25,9 @@ service cloud.firestore {
         ])
         && data.ownerId == userId
         && data.id == itemId
+        // Same ID format as the app (validateWardrobeId); also keeps
+        // in-memory Stil Kutusu candidates (`stylebox-candidate:…`) out.
+        && itemId.matches('^[a-zA-Z0-9_-]{1,128}$')
         && data.name is string
         && data.name.size() > 0 && data.name.size() <= 120
         && data.color is string
@@ -386,6 +389,76 @@ service cloud.firestore {
       // Only together with its record.
       allow delete: if isOwner(userId)
         && !existsAfter(wearPath(userId, resource.data.entryId));
+    }
+
+    // ---------------------------------------------------------------------
+    // Stil Kutusu (Commit #17)
+    //
+    // users/{uid}/styleBoxWishlist/{templateId}
+    // users/{uid}/styleBoxFeedback/{templateId}
+    //
+    // Only small per-template records; analysis results are never stored.
+    // ---------------------------------------------------------------------
+
+    function validTemplateId(templateId) {
+      return templateId is string
+        && templateId.matches('^[a-z0-9-]{1,64}$');
+    }
+
+    function validWishlistEntry(userId, templateId) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['ownerId', 'templateId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'templateId', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.templateId == templateId
+        && validTemplateId(templateId)
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    match /users/{userId}/styleBoxWishlist/{templateId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && validWishlistEntry(userId, templateId);
+      // ownerId, templateId and createdAt never change.
+      allow update: if isOwner(userId)
+        && validWishlistEntry(userId, templateId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
+    }
+
+    function validFeedback(userId, templateId) {
+      let data = request.resource.data;
+      let linked = data.linkedClothingItemId;
+      return data.keys().hasAll([
+          'ownerId', 'templateId', 'feedbackType', 'linkedClothingItemId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'templateId', 'feedbackType', 'linkedClothingItemId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.templateId == templateId
+        && validTemplateId(templateId)
+        && data.feedbackType in ['notInterested', 'alreadyOwned']
+        // A linked garment only for "Zaten sahibim", and it must be one of
+        // the user's own garments.
+        && (linked == null || (
+             data.feedbackType == 'alreadyOwned'
+             && linked is string
+             && linked.matches('^[a-zA-Z0-9_-]{1,128}$')
+             && exists(/databases/$(database)/documents/users/$(userId)/wardrobeItems/$(linked))))
+        && data.createdAt is int && data.createdAt >= 0
+        && data.updatedAt is int && data.updatedAt >= data.createdAt;
+    }
+
+    match /users/{userId}/styleBoxFeedback/{templateId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && validFeedback(userId, templateId);
+      allow update: if isOwner(userId)
+        && validFeedback(userId, templateId)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId);
     }
 
     match /{document=**} {

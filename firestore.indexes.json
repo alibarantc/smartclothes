@@ -4,32 +4,64 @@
       "collectionGroup": "savedOutfits",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "isFavorite", "order": "ASCENDING" },
-        { "fieldPath": "updatedAt", "order": "DESCENDING" }
+        {
+          "fieldPath": "isFavorite",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "updatedAt",
+          "order": "DESCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "wearHistory",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "wornAt", "order": "DESCENDING" },
-        { "fieldPath": "id", "order": "DESCENDING" }
+        {
+          "fieldPath": "wornAt",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "id",
+          "order": "DESCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "wearHistory",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "clothingItemIds", "arrayConfig": "CONTAINS" },
-        { "fieldPath": "wornAt", "order": "DESCENDING" }
+        {
+          "fieldPath": "clothingItemIds",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "wornAt",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "id",
+          "order": "DESCENDING"
+        }
       ]
     },
     {
       "collectionGroup": "wearHistory",
       "queryScope": "COLLECTION",
       "fields": [
-        { "fieldPath": "outfitId", "order": "ASCENDING" },
-        { "fieldPath": "wornAt", "order": "DESCENDING" }
+        {
+          "fieldPath": "outfitId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "wornAt",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "id",
+          "order": "DESCENDING"
+        }
       ]
     }
   ],

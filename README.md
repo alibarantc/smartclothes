@@ -28,7 +28,7 @@
 **SmartClothes**, *"Bugün ne giysem?"* ikilemine son vermek amacıyla geliştirilen yapay zekâ ve kural destekli bir mobil stil asistanıdır. Kullanıcının sahip olduğu gerçek gardırop verilerini, temizlik durumunu, stil profilini ve anlık hava koşullarını harmanlayarak nokta atışı kombinler üretir.
 
 > [!NOTE]
-> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler ve manuel kombin oluşturma çalışır durumda. Stil Kutusu ve "Bugün Giydim" henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
+> **Proje Durumu:** 🟡 Aktif Geliştirme. Kimlik doğrulama, stil profili, dijital gardırop, temiz/kirli takibi, canlı hava durumu (konum veya manuel şehir), havaya duyarlı, kural tabanlı kişiselleştirilmiş kombin önerileri ile kaydedilen kombinler, favoriler, manuel kombin oluşturma, "Bugün Giydim", kullanım geçmişi, kullanım istatistikleri ve Stil Kutusu'nun eksik parça analizi çalışır durumda. Gerçek alışveriş ve marka yönlendirmeleri henüz eklenmedi; aşağıdaki özellik listesi hedeflenen ürünü tanımlar. Güncel durum için [Yol Haritası](#-yol-haritası) bölümüne bakın.
 
 ### 💡 Neden SmartClothes?
 - **Gerçekçi Öneriler:** İnternetten rastgele kıyafetler değil, **sadece dolabınızdaki temiz parçalarla** oluşturulan kombinler.
@@ -76,9 +76,9 @@
 | **Etkinlik / Bağlam** | Günlük, iş/ofis, spor, okul, akşam yemeği vb. |
 
 ### 6. Stil Kutusu (Eksik Parça & Alışveriş Rehberi) 📬
-- Gardırobun eksik kalan anahtar parçalarını (örneğin: *"Kombinlerinizi tamamlayacak temel bir beyaz basic tişört bulunamadı"*) analiz eder.
+- Gardırobun eksik kalan anahtar parçalarını (örneğin: *"Kombinlerinizi tamamlayacak temel bir beyaz basic tişört bulunamadı"*) analiz eder. ✅ *Eksik parça analizi, kombin potansiyeli ("Beyaz basic tişört ile 8 yeni kombin oluşturabilirsin"), benzer parça tespiti, açıklanabilir 0–100 puan ve istek listesi tamamlandı ([docs](docs/style-box.md)).*
 - **Sıklık:** İlk analizde 5–10 öneri; sonrasında haftada 1–2 anlamlı öneri sunulur.
-- **Marka & Bütçe Filtresi:** Ekonomik, F/P veya Premium bütçe segmentine göre uygun mağaza yönlendirmeleri (Zara, Mavi, H&M, Koton vb.).
+- **Marka & Bütçe Filtresi:** Ekonomik, F/P veya Premium bütçe segmentine göre uygun mağaza yönlendirmeleri (Zara, Mavi, H&M, Koton vb.). *(Planlandı — henüz yok. Şablonlar genel parça fikirleridir; ürün, marka veya fiyat içermez.)*
 
 ---
 
@@ -172,6 +172,8 @@ erDiagram
   - [x] Kaydedilen kombinler, favoriler ve manuel kombin oluşturma ([docs](docs/saved-outfits.md))
   - [x] "Bugün Giydim", kullanım geçmişi ve gardırop kullanım istatistikleri ([docs](docs/wear-history.md))
 - [ ] **Aşama 7:** Stil Kutusu & Akıllı eksik parça öneri modülü
+  - [x] Eksik parça analizi, kombin potansiyeli, kişiselleştirilmiş puanlama ve istek listesi ([docs](docs/style-box.md))
+  - [ ] Alışveriş sitesi, marka ve mağaza yönlendirmeleri
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
 
 ---
