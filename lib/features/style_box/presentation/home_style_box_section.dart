@@ -136,13 +136,20 @@ class _HomeStyleBoxSectionState extends State<HomeStyleBoxSection> {
                     padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                     child: Row(
                       children: [
-                        TemplateTile(template: r.template, size: 32),
+                        TemplateTile(template: r.template, size: 40),
                         const SizedBox(width: AppSpacing.sm),
+                        // Name and priority stacked: no overflow with
+                        // large text on narrow screens.
                         Expanded(
-                          child: Text(r.template.name,
-                              maxLines: 1, overflow: TextOverflow.ellipsis),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(r.template.name,
+                                  maxLines: 2, overflow: TextOverflow.ellipsis),
+                              PriorityChip(recommendation: r),
+                            ],
+                          ),
                         ),
-                        PriorityChip(recommendation: r),
                       ],
                     ),
                   ),

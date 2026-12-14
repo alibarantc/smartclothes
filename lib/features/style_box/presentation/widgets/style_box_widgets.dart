@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smartclothes/core/widgets/state_views.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/style_box/models/clothing_template.dart';
 import 'package:smartclothes/features/style_box/models/outfit_potential.dart';
@@ -172,11 +173,25 @@ class StyleBoxRecommendationCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Text(
-                recommendation.potentialLabel,
-                key: ValueKey('style-box-potential-$id'),
-                style: theme.textTheme.bodyMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+              // Outfit potential: own icon and accent colour, so it is not
+              // confused with the wishlist or shop actions.
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.auto_awesome_rounded,
+                      size: 18, color: theme.colorScheme.primary),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      recommendation.potentialLabel,
+                      key: ValueKey('style-box-potential-$id'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               if (recommendation.reasons.length > 1 ||
                   (recommendation.reasons.isNotEmpty &&
@@ -195,13 +210,18 @@ class StyleBoxRecommendationCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  key: ValueKey('style-box-open-$id'),
-                  onPressed: onOpen,
-                  child: const Text('Detayları Gör'),
-                ),
+              Row(
+                children: [
+                  if (wishlisted)
+                    const SmartTag(
+                        label: 'İstek listende', icon: Icons.bookmark_rounded),
+                  const Spacer(),
+                  TextButton(
+                    key: ValueKey('style-box-open-$id'),
+                    onPressed: onOpen,
+                    child: const Text('Detayları Gör'),
+                  ),
+                ],
               ),
             ],
           ),

@@ -177,6 +177,7 @@ erDiagram
   - [ ] Canlı ürün/fiyat verisi ve fiyat karşılaştırması (resmî API veya iş ortaklığı olmadan yapılmayacak)
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
   - [x] Yerel bildirimler: günlük kombin, çamaşır ve kullanılmayan parça hatırlatmaları ([docs](docs/notifications.md))
+  - [x] Tasarım yenilemesi: krem/kömür/zeytin yeşili tema, ortak bileşenler, Ana Sayfa'da günün kombini, fotoğraflı dolap ve kombin kartları, erişilebilirlik testleri ([docs](docs/design-system.md))
   - [ ] Uzaktan (push) bildirimler — kapsam dışı
 
 ---

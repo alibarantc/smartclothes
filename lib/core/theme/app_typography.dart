@@ -8,13 +8,17 @@ import 'package:smartclothes/core/theme/app_colors.dart';
 class AppTypography {
   AppTypography._();
 
-  static const String? fontFamily = null; // Uses platform default clean sans-serif
+  /// `null` uses the platform font (Roboto / San Francisco). Screenshot
+  /// runs set it to a bundled font.
+  static String? fontFamily;
 
   /// Builds a [TextTheme] for the given [brightness].
   static TextTheme textTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final primaryColor = isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
-    final secondaryColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
+    final primaryColor =
+        isDark ? AppColors.textPrimaryDark : AppColors.textPrimaryLight;
+    final secondaryColor =
+        isDark ? AppColors.textSecondaryDark : AppColors.textSecondaryLight;
 
     return TextTheme(
       // Display: Extra-large editorial/hero headlines
@@ -140,7 +144,7 @@ class AppTypography {
       ),
       labelSmall: TextStyle(
         fontFamily: fontFamily,
-        fontSize: 10.0,
+        fontSize: 11.0,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.4,
         height: 1.3,

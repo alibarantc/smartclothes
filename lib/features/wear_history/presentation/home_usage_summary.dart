@@ -126,14 +126,17 @@ class _HomeUsageSummaryState extends State<HomeUsageSummary> {
                   style: theme.textTheme.titleSmall,
                 ),
               ),
-              if (today.isEmpty && widget.onOpenOutfits != null)
-                TextButton(
-                  key: const ValueKey('home-usage-pick'),
-                  onPressed: widget.onOpenOutfits,
-                  child: const Text('Kombin seç'),
-                ),
             ],
           ),
+          if (today.isEmpty && widget.onOpenOutfits != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                key: const ValueKey('home-usage-pick'),
+                onPressed: widget.onOpenOutfits,
+                child: const Text('Kombin seç'),
+              ),
+            ),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [

@@ -56,9 +56,9 @@ IconData categoryIcon(ClothingCategory category) => switch (category) {
       ClothingCategory.other => Icons.category_outlined,
     };
 
-/// A garment photo with placeholders: a category icon when there is no
-/// photo or it fails to load, and a "missing" icon when [item] is `null`
-/// (the garment was deleted).
+/// A garment photo with one consistent placeholder: the same box (size,
+/// radius, colour) while loading, without a photo, when it cannot be read,
+/// and — with a broken-link icon — when [item] is `null` (deleted garment).
 class GarmentPhoto extends StatelessWidget {
   const GarmentPhoto({
     super.key,
@@ -66,6 +66,7 @@ class GarmentPhoto extends StatelessWidget {
     this.images,
     this.size = 56,
     this.radius = 8,
+    this.width,
   });
 
   final ClothingItem? item;
@@ -73,24 +74,32 @@ class GarmentPhoto extends StatelessWidget {
   final double size;
   final double radius;
 
+  /// Optional width for non-square tiles (height stays [size]).
+  final double? width;
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final garment = item;
-    Widget placeholder(IconData icon, Color color) => Container(
-          width: size,
+    final w = width ?? size;
+    Widget placeholder(IconData icon, Color color, {bool loading = false}) =>
+        Container(
+          key: loading ? const ValueKey('garment-photo-loading') : null,
+          width: w,
           height: size,
           color: colors.surfaceContainerHighest,
           alignment: Alignment.center,
-          child: Icon(icon, size: size * 0.45, color: color),
+          child: Icon(icon,
+              size: size * 0.42,
+              color: loading ? color.withOpacity(0.35) : color),
         );
 
     final Widget content;
     if (garment == null) {
       content = placeholder(Icons.link_off, colors.error);
     } else {
-      final fallback =
-          placeholder(categoryIcon(garment.category), colors.primary);
+      final icon = categoryIcon(garment.category);
+      final fallback = placeholder(icon, colors.onSurfaceVariant);
       final store = images;
       if (garment.photoPath == null || store == null) {
         content = fallback;
@@ -98,11 +107,14 @@ class GarmentPhoto extends StatelessWidget {
         content = FutureBuilder<Uint8List?>(
           future: GarmentPhotoCache.load(store, garment),
           builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return placeholder(icon, colors.onSurfaceVariant, loading: true);
+            }
             final bytes = snapshot.data;
             if (bytes == null || bytes.isEmpty) return fallback;
             return Image.memory(
               bytes,
-              width: size,
+              width: w,
               height: size,
               fit: BoxFit.cover,
               gaplessPlayback: true,
@@ -112,9 +124,11 @@ class GarmentPhoto extends StatelessWidget {
         );
       }
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox(width: size, height: size, child: content),
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: SizedBox(width: w, height: size, child: content),
+      ),
     );
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
+import 'package:smartclothes/features/home/presentation/home_today_outfit.dart';
+import 'package:smartclothes/features/notifications/presentation/notification_settings_screen.dart';
 import 'package:smartclothes/features/style_box/controllers/style_box_controller.dart';
 import 'package:smartclothes/features/style_box/presentation/home_style_box_section.dart';
 import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
@@ -11,8 +13,8 @@ import 'package:smartclothes/features/saved_outfits/presentation/home_saved_outf
 import 'package:smartclothes/features/weather/controllers/weather_controller.dart';
 import 'package:smartclothes/features/weather/presentation/weather_card.dart';
 
-/// Home screen presenting daily fashion greeting, weather context,
-/// outfit recommendation placeholder, quick actions, and style box preview.
+/// Home: today's suggested outfit and the weather first, then short
+/// sections (usage, saved outfits, Stil Kutusu) and shortcuts.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -40,282 +42,179 @@ class HomeScreen extends StatelessWidget {
   /// Defaults to [StyleBoxController.instance].
   final StyleBoxController? styleBoxController;
 
+  static const _months = [
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+  static const _days = [
+    'Pazartesi',
+    'Salı',
+    'Çarşamba',
+    'Perşembe',
+    'Cuma',
+    'Cumartesi',
+    'Pazar',
+  ];
+
+  void _openOutfits(int tab) {
+    (savedOutfitsController ?? SavedOutfitsController.instance)
+        .requestedTab
+        .value = tab;
+    onNavigateToTab?.call(2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final now = DateTime.now();
+    final date =
+        '${now.day} ${_months[now.month - 1]}, ${_days[now.weekday - 1]}';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          AppConstants.appName,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-          ),
-        ),
-        centerTitle: false,
+        title: const Text(AppConstants.appName),
         actions: [
           IconButton(
+            key: const ValueKey('home-open-notifications'),
             icon: const Icon(Icons.notifications_none_rounded),
             tooltip: 'Bildirimler',
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Bildirimler özelliği yakında eklenecek.'),
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const NotificationSettingsScreen(),
+              ),
+            ),
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md, 0, AppSpacing.md, AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. "Bugün ne giysem?" Karşılama Kartı
-              SmartCard(
-                backgroundColor: colorScheme.primaryContainer,
-                borderColor: colorScheme.outline.withOpacity(0.5),
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(AppSpacing.sm),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surface,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.lightbulb_outline_rounded,
-                            size: 22,
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Text(
-                          'Bugün ne giysem?',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Text(
-                      'Hava durumuna ve tarzına en uygun kombini hazırlamak için akıllı stil asistanın hazır.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
+              // 1. Today: date, question, the suggested outfit (with the
+              //    weather it was ranked for) and the weather itself.
+              Text(date,
+                  style: theme.textTheme.labelLarge
+                      ?.copyWith(color: colorScheme.onSurfaceVariant)),
+              const SizedBox(height: 2),
+              Semantics(
+                header: true,
+                child: Text('Bugün ne giysem?',
+                    style: theme.textTheme.headlineMedium),
               ),
-
-              const SizedBox(height: AppSpacing.lg),
-
-              // 2. Canlı Hava Durumu Kartı (kendi başına yüklenir)
-              const SmartSectionHeader(
-                title: 'Hava Durumu',
-                subtitle: 'Günün şartlarına uygun giyim rehberi',
-              ),
-              WeatherCard(controller: weatherController),
-
-              const SizedBox(height: AppSpacing.lg),
-
-              // 3. Kullanım özeti (yalnızca oturum varken görünür)
-              HomeUsageSummary(
-                controller: wearHistoryController,
-                onOpenOutfits: () {
-                  (savedOutfitsController ?? SavedOutfitsController.instance)
-                      .requestedTab
-                      .value = 0;
-                  onNavigateToTab?.call(2);
-                },
-              ),
-
-              // 4. Kaydedilen Kombinler (yalnızca oturum varken görünür)
-              HomeSavedOutfitsSection(
-                controller: savedOutfitsController,
-                onOpenOutfitsTab: (tab) {
-                  (savedOutfitsController ?? SavedOutfitsController.instance)
-                      .requestedTab
-                      .value = tab;
-                  onNavigateToTab?.call(2);
-                },
-              ),
-
-              // 4. Günlük Kombin Önerisi Placeholder Alanı
+              const SizedBox(height: AppSpacing.md),
               const SmartSectionHeader(
                 title: 'Günün Kombin Önerisi',
-                subtitle: 'Sana özel kişiselleştirilmiş kombin',
+                subtitle: 'Temiz kıyafetlerin, tarzın ve hava durumuna göre',
               ),
-              SmartCard(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.auto_awesome_rounded,
-                        size: 32,
-                        color: colorScheme.primary,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      'Henüz kombin verisi yok',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Dolabına kıyafet ekledikçe ve tarzını belirledikçe akıllı öneri motoru günün kombinini burada sunacak.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: AppRadius.roundedCircular,
-                      ),
-                      child: Text(
-                        'Öneri Motoru Yakında',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              HomeTodayOutfit(
+                weatherController: weatherController,
+                wearHistoryController: wearHistoryController,
+                onOpenOutfits: () => _openOutfits(0),
+                onAddClothes: () => onNavigateToTab?.call(1),
               ),
-
+              const SizedBox(height: AppSpacing.lg),
+              const SmartSectionHeader(
+                title: 'Hava Durumu',
+                subtitle: 'Konumuna veya seçtiğin şehre göre',
+              ),
+              WeatherCard(controller: weatherController),
               const SizedBox(height: AppSpacing.lg),
 
-              // 5. Hızlı Erişim Kartları
+              // 2. Short sections (each appears only with a session).
+              HomeUsageSummary(
+                controller: wearHistoryController,
+                onOpenOutfits: () => _openOutfits(0),
+              ),
+              HomeSavedOutfitsSection(
+                controller: savedOutfitsController,
+                onOpenOutfitsTab: _openOutfits,
+              ),
+              HomeStyleBoxSection(
+                controller: styleBoxController,
+                onAddClothes: () => onNavigateToTab?.call(1),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+
+              // 3. Shortcuts.
               const SmartSectionHeader(
                 title: 'Hızlı Erişim',
                 subtitle: 'Dolabına ve kombinlerine hızlıca göz at',
               ),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: SmartCard(
+                    child: _Shortcut(
+                      icon: Icons.checkroom_rounded,
+                      title: 'Dolabım',
+                      subtitle: 'Kıyafetlerini yönet',
                       onTap: () => onNavigateToTab?.call(1),
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              borderRadius: AppRadius.roundedSm,
-                            ),
-                            child: Icon(
-                              Icons.checkroom_rounded,
-                              size: 24,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'Dolabım',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Kıyafetlerini yönet',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: SmartCard(
+                    child: _Shortcut(
+                      icon: Icons.auto_awesome_rounded,
+                      title: 'Kombinler',
+                      subtitle: 'Koleksiyonunu keşfet',
                       onTap: () => onNavigateToTab?.call(2),
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(AppSpacing.sm),
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              borderRadius: AppRadius.roundedSm,
-                            ),
-                            child: Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 24,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            'Kombinler',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Koleksiyonunu keşfet',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
                   ),
                 ],
               ),
-
-              const SizedBox(height: AppSpacing.lg),
-
-              // 6. Stil Kutusu (analiz ana sayfanın açılışını bekletmez)
-              HomeStyleBoxSection(
-                controller: styleBoxController,
-                onAddClothes: () => onNavigateToTab?.call(1),
-              ),
-
-              const SizedBox(height: AppSpacing.lg),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _Shortcut extends StatelessWidget {
+  const _Shortcut({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SmartCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: colors.primary),
+          const SizedBox(height: AppSpacing.sm),
+          Text(title, style: theme.textTheme.titleSmall),
+          Text(subtitle,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: colors.onSurfaceVariant)),
+        ],
       ),
     );
   }

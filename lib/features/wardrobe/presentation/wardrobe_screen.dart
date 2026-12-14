@@ -1,6 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:smartclothes/features/wardrobe/widgets/laundry_status_badge.dart';
+import 'package:smartclothes/features/wardrobe/widgets/garment_photo.dart';
+import 'package:smartclothes/core/widgets/state_views.dart';
 import 'package:smartclothes/features/notifications/controllers/notification_controller.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
@@ -280,55 +281,164 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     }).toList();
   }
 
-  Widget _thumbnail(ClothingItem item) {
-    final images = _images;
-    if (item.photoPath == null || images == null) {
-      return const Icon(Icons.checkroom_outlined, size: 30);
-    }
-    return FutureBuilder<Uint8List?>(
-      future: images.read(ownerId: item.ownerId, itemId: item.id),
-      builder: (context, snapshot) {
-        final bytes = snapshot.data;
-        if (bytes == null || bytes.isEmpty) {
-          return const Icon(Icons.checkroom_outlined, size: 30);
-        }
-        return Image.memory(bytes, width: 56, height: 56, fit: BoxFit.cover);
-      },
+  Widget _emptyState() {
+    final canAdd = _repository != null && _ownerId != null;
+    return SmartEmptyState(
+      icon: Icons.checkroom_rounded,
+      title: 'Dolabın henüz boş',
+      message: canAdd
+          ? 'İlk kıyafetini ekleyerek dijital gardırobunu oluşturmaya başla.'
+          : 'Dolabını kullanmak için giriş yap veya demo modunu aç.',
+      actionLabel: canAdd ? 'İlk Kıyafetini Ekle' : null,
+      onAction: canAdd && !_busy ? () => _openEditor() : null,
     );
   }
 
-  Widget _emptyState() {
-    final theme = Theme.of(context);
-    final canAdd = _repository != null && _ownerId != null;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 350),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.checkroom_rounded,
-                size: 64, color: theme.colorScheme.primary),
-            const SizedBox(height: AppSpacing.md),
-            Text('Dolabın henüz boş',
-                style: theme.textTheme.titleMedium,
-                textAlign: TextAlign.center),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              canAdd
-                  ? 'İlk kıyafetini ekleyerek dijital gardırobunu oluşturmaya başla.'
-                  : 'Dolabını kullanmak için giriş yap veya demo modunu aç.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium,
+  Widget _filterChips() {
+    final cleanCount = _items
+        .where((item) => item.laundryStatus == LaundryStatus.clean)
+        .length;
+    final dirtyCount = _items.length - cleanCount;
+    Widget gap() => const SizedBox(width: AppSpacing.sm);
+    return SizedBox(
+      height: 56,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        children: [
+          FilterChip(
+            label: const Text('Favoriler'),
+            avatar: _onlyFavorites
+                ? null
+                : const Icon(Icons.favorite_border_rounded, size: 18),
+            selected: _onlyFavorites,
+            onSelected: (value) => setState(() => _onlyFavorites = value),
+          ),
+          gap(),
+          ChoiceChip(
+            key: const ValueKey('laundry-filter-clean'),
+            label: const Text('Temiz'),
+            tooltip: '$cleanCount temiz parça',
+            selected: _laundryFilter == LaundryStatus.clean,
+            onSelected: (value) => setState(() {
+              _laundryFilter = value ? LaundryStatus.clean : null;
+            }),
+          ),
+          gap(),
+          ChoiceChip(
+            key: const ValueKey('laundry-filter-dirty'),
+            label: const Text('Kirli'),
+            avatar: _laundryFilter == LaundryStatus.dirty
+                ? null
+                : const Icon(Icons.local_laundry_service_outlined, size: 18),
+            tooltip: '$dirtyCount kirli parça',
+            selected: _laundryFilter == LaundryStatus.dirty,
+            onSelected: (value) => setState(() {
+              _laundryFilter = value ? LaundryStatus.dirty : null;
+            }),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm, vertical: AppSpacing.md),
+            child: VerticalDivider(width: 1),
+          ),
+          ChoiceChip(
+            label: const Text('Tümü'),
+            selected: _selectedCategory == null,
+            onSelected: (_) => setState(() => _selectedCategory = null),
+          ),
+          for (final category in ClothingCategory.values) ...[
+            gap(),
+            ChoiceChip(
+              label: Text(category.label),
+              selected: _selectedCategory == category,
+              onSelected: (_) => setState(() => _selectedCategory = category),
             ),
-            if (canAdd) ...[
-              const SizedBox(height: AppSpacing.md),
-              TextButton.icon(
-                onPressed: _busy ? null : () => _openEditor(),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('İlk Kıyafetini Ekle'),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _garmentTile(ClothingItem item) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      key: ValueKey('wardrobe-item-${item.id}'),
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: _busy ? null : () => _openEditor(item),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.sm, AppSpacing.sm, 0, AppSpacing.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GarmentPhoto(item: item, images: _images, size: 84, radius: 12),
+              const SizedBox(width: AppSpacing.mdSm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(item.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${item.category.label} · ${item.color}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                    Tooltip(
+                      key: ValueKey('toggle-laundry-${item.id}'),
+                      message: item.laundryStatus == LaundryStatus.clean
+                          ? 'Kirli İşaretle'
+                          : 'Temiz İşaretle',
+                      child: LaundryStatusBadge(
+                        status: item.laundryStatus,
+                        onTap: _busy ? null : () => _toggleLaundryStatus(item),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: item.isFavorite
+                        ? 'Favorilerden çıkar'
+                        : 'Favorilere ekle',
+                    onPressed: _busy ? null : () => _toggleFavorite(item),
+                    icon: Icon(
+                      item.isFavorite
+                          ? Icons.favorite_rounded
+                          : Icons.favorite_border_rounded,
+                      color: item.isFavorite ? colors.primary : null,
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Kıyafet işlemleri',
+                    enabled: !_busy,
+                    onSelected: (choice) {
+                      if (choice == 'edit') {
+                        _openEditor(item);
+                      } else if (choice == 'delete') {
+                        _deleteItem(item);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'edit', child: Text('Düzenle')),
+                      PopupMenuItem(value: 'delete', child: Text('Sil')),
+                    ],
+                  ),
+                ],
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -336,12 +446,14 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
     final visible = _filtered;
+    final dirty = _items
+        .where((item) => item.laundryStatus == LaundryStatus.dirty)
+        .length;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dolabım'),
-        centerTitle: false,
         actions: [
           IconButton(
             tooltip: 'Dolabı yenile',
@@ -362,239 +474,78 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? Center(
-                    child: TextButton.icon(
-                      onPressed: _reload,
-                      icon: const Icon(Icons.refresh),
-                      label: Text(_error!),
-                    ),
-                  )
+                ? SmartErrorState(message: _error!, onRetry: _reload)
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (_items.isNotEmpty) ...[
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md,
-                            AppSpacing.sm,
-                            AppSpacing.md,
-                            0,
-                          ),
-                          child: Text(
-                            'Temiz: ${_items.where((item) => item.laundryStatus == LaundryStatus.clean).length} · '
-                            'Kirli: ${_items.where((item) => item.laundryStatus == LaundryStatus.dirty).length}',
-                            key: const ValueKey('laundry-counts'),
-                            style: Theme.of(context).textTheme.bodySmall,
+                              AppSpacing.md, 0, AppSpacing.md, AppSpacing.sm),
+                          // Wraps instead of overflowing with large text.
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            spacing: AppSpacing.sm,
+                            children: [
+                              Text(
+                                '${_items.length} parça',
+                                style: theme.textTheme.titleSmall,
+                              ),
+                              Text(
+                                'Temiz: ${_items.length - dirty} · '
+                                'Kirli: $dirty',
+                                key: const ValueKey('laundry-counts'),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant),
+                              ),
+                            ],
                           ),
                         ),
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md,
-                            AppSpacing.sm,
-                            AppSpacing.md,
-                            0,
-                          ),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md),
                           child: TextField(
                             key: const ValueKey('wardrobe-search'),
                             onChanged: (value) =>
                                 setState(() => _search = value),
+                            textInputAction: TextInputAction.search,
                             decoration: const InputDecoration(
                               prefixIcon: Icon(Icons.search),
                               hintText: 'Kıyafet, renk veya marka ara',
                             ),
                           ),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.xs,
-                          ),
-                          child: Wrap(
-                            spacing: AppSpacing.sm,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              const Text('Çamaşır durumu:'),
-                              ChoiceChip(
-                                key: const ValueKey('laundry-filter-clean'),
-                                label: const Text('Temiz'),
-                                selected: _laundryFilter == LaundryStatus.clean,
-                                onSelected: (value) => setState(() {
-                                  _laundryFilter =
-                                      value ? LaundryStatus.clean : null;
-                                }),
-                              ),
-                              ChoiceChip(
-                                key: const ValueKey('laundry-filter-dirty'),
-                                label: const Text('Kirli'),
-                                selected: _laundryFilter == LaundryStatus.dirty,
-                                onSelected: (value) => setState(() {
-                                  _laundryFilter =
-                                      value ? LaundryStatus.dirty : null;
-                                }),
-                              ),
-                            ],
-                          ),
-                        ),
-                        SizedBox(
-                          height: 54,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                            ),
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: FilterChip(
-                                  label: const Text('Favoriler'),
-                                  selected: _onlyFavorites,
-                                  onSelected: (value) =>
-                                      setState(() => _onlyFavorites = value),
-                                ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: const Text('Tümü'),
-                                  selected: _selectedCategory == null,
-                                  onSelected: (_) =>
-                                      setState(() => _selectedCategory = null),
-                                ),
-                              ),
-                              ...ClothingCategory.values.map(
-                                (category) => Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(category.label),
-                                    selected: _selectedCategory == category,
-                                    onSelected: (_) => setState(
-                                      () => _selectedCategory = category,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        _filterChips(),
                       ],
                       Expanded(
                         child: _items.isEmpty
                             ? _emptyState()
                             : visible.isEmpty
-                                ? const Center(
-                                    child: Text(
-                                        'Filtrelere uygun kıyafet bulunamadı.'),
+                                ? const SmartEmptyState(
+                                    icon: Icons.filter_alt_off_outlined,
+                                    title:
+                                        'Filtrelere uygun kıyafet bulunamadı.',
+                                    message: 'Filtreleri veya aramayı '
+                                        'değiştirmeyi dene.',
                                   )
                                 : ListView.separated(
+                                    // Room for the add button below the last
+                                    // garment.
                                     padding: const EdgeInsets.fromLTRB(
                                       AppSpacing.md,
                                       AppSpacing.xs,
                                       AppSpacing.md,
-                                      AppSpacing.huge,
+                                      104,
                                     ),
+                                    keyboardDismissBehavior:
+                                        ScrollViewKeyboardDismissBehavior
+                                            .onDrag,
                                     itemCount: visible.length,
                                     separatorBuilder: (_, __) =>
                                         const SizedBox(height: AppSpacing.sm),
-                                    itemBuilder: (context, index) {
-                                      final item = visible[index];
-                                      return Card(
-                                        key: ValueKey(
-                                            'wardrobe-item-${item.id}'),
-                                        child: ListTile(
-                                          onTap: _busy
-                                              ? null
-                                              : () => _openEditor(item),
-                                          leading: SizedBox(
-                                            height: 56,
-                                            width: 56,
-                                            child: ClipRRect(
-                                              borderRadius: AppRadius.roundedSm,
-                                              child: ColoredBox(
-                                                color: colors.primaryContainer,
-                                                child: Center(
-                                                  child: _thumbnail(item),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          title: Text(item.name),
-                                          subtitle: Text(
-                                            '${item.category.label} · ${item.color} · ${item.laundryStatus.label}',
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          trailing: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              IconButton(
-                                                key: ValueKey(
-                                                    'toggle-laundry-${item.id}'),
-                                                tooltip: item.laundryStatus ==
-                                                        LaundryStatus.clean
-                                                    ? 'Kirli İşaretle'
-                                                    : 'Temiz İşaretle',
-                                                onPressed: _busy
-                                                    ? null
-                                                    : () =>
-                                                        _toggleLaundryStatus(
-                                                            item),
-                                                icon: Icon(
-                                                  item.laundryStatus ==
-                                                          LaundryStatus.clean
-                                                      ? Icons
-                                                          .local_laundry_service_outlined
-                                                      : Icons
-                                                          .check_circle_outline,
-                                                  color: item.laundryStatus ==
-                                                          LaundryStatus.dirty
-                                                      ? colors.error
-                                                      : null,
-                                                ),
-                                              ),
-                                              IconButton(
-                                                tooltip: item.isFavorite
-                                                    ? 'Favorilerden çıkar'
-                                                    : 'Favorilere ekle',
-                                                onPressed: _busy
-                                                    ? null
-                                                    : () =>
-                                                        _toggleFavorite(item),
-                                                icon: Icon(
-                                                  item.isFavorite
-                                                      ? Icons.favorite
-                                                      : Icons.favorite_border,
-                                                  color: item.isFavorite
-                                                      ? colors.primary
-                                                      : null,
-                                                ),
-                                              ),
-                                              PopupMenuButton<String>(
-                                                tooltip: 'Kıyafet işlemleri',
-                                                enabled: !_busy,
-                                                onSelected: (choice) {
-                                                  if (choice == 'edit') {
-                                                    _openEditor(item);
-                                                  } else if (choice ==
-                                                      'delete') {
-                                                    _deleteItem(item);
-                                                  }
-                                                },
-                                                itemBuilder: (_) => const [
-                                                  PopupMenuItem(
-                                                    value: 'edit',
-                                                    child: Text('Düzenle'),
-                                                  ),
-                                                  PopupMenuItem(
-                                                    value: 'delete',
-                                                    child: Text('Sil'),
-                                                  ),
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
+                                    itemBuilder: (context, index) =>
+                                        _garmentTile(visible[index]),
                                   ),
                       ),
                     ],

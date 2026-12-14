@@ -34,7 +34,8 @@ class _MemoryImages implements WardrobeImageStore {
   Future<Uint8List?> read({
     required String ownerId,
     required String itemId,
-  }) async => saved[_path(ownerId, itemId)];
+  }) async =>
+      saved[_path(ownerId, itemId)];
 
   @override
   Future<void> delete({
@@ -73,8 +74,8 @@ void main() {
 
   ClothingItem garment(String id, String name,
           {ClothingCategory category = ClothingCategory.tops,
-           String color = 'beyaz',
-           bool favorite = false}) =>
+          String color = 'beyaz',
+          bool favorite = false}) =>
       ClothingItem(
         id: id,
         ownerId: 'demo',
@@ -169,8 +170,7 @@ void main() {
       (tester) async {
     await repo.saveItem(garment('one', 'Mavi Gömlek', color: 'mavi'));
     await repo.saveItem(garment('two', 'Siyah Ayakkabı',
-        category: ClothingCategory.shoes, color: 'siyah',
-        favorite: true));
+        category: ClothingCategory.shoes, color: 'siyah', favorite: true));
     await render(tester);
     expect(find.text('Mavi Gömlek'), findsOneWidget);
     expect(find.text('Siyah Ayakkabı'), findsOneWidget);
@@ -179,8 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mavi Gömlek'), findsOneWidget);
     expect(find.text('Siyah Ayakkabı'), findsNothing);
-    await tester.enterText(
-        find.byKey(const ValueKey('wardrobe-search')), '');
+    await tester.enterText(find.byKey(const ValueKey('wardrobe-search')), '');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Favoriler'));
     await tester.pumpAndSettle();
@@ -189,7 +188,12 @@ void main() {
     await tester.tap(find.text('Favoriler'));
     await tester.pumpAndSettle();
     // Category chips are horizontally scrollable and offscreen chips are lazy.
-    await tester.drag(find.byType(ListView).first, const Offset(-380, 0));
+    await tester.scrollUntilVisible(find.text('Ayakkabı'), 200,
+        scrollable: find
+            .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable))
+            .first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ayakkabı'));
     await tester.pumpAndSettle();
@@ -203,22 +207,21 @@ void main() {
     final bytes = base64Decode(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9i8pgAAAAASUVORK5CYII=',
     );
-    await render(tester, picker: () async =>
-        PickedWardrobePhoto(bytes: bytes, contentType: 'image/png'));
+    await render(tester,
+        picker: () async =>
+            PickedWardrobePhoto(bytes: bytes, contentType: 'image/png'));
     await tester.tap(find.text('İlk Kıyafetini Ekle'));
     await tester.pumpAndSettle();
     await tester.enterText(
         find.byKey(const ValueKey('garment-name')), 'Fotoğraflı kazak');
-    await tester.enterText(
-        find.byKey(const ValueKey('garment-color')), 'Gri');
+    await tester.enterText(find.byKey(const ValueKey('garment-color')), 'Gri');
     await tester.tap(find.text('Fotoğraf Seç'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('save-garment')));
     await tester.pumpAndSettle();
 
     final item = (await repo.listItems('demo')).single;
-    expect(item.photoPath,
-        'local/wardrobe/demo/${item.id}/photo');
+    expect(item.photoPath, 'local/wardrobe/demo/${item.id}/photo');
     expect(images.saved, hasLength(1));
     expect(find.text('Fotoğraflı kazak'), findsOneWidget);
 
