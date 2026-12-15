@@ -31,11 +31,13 @@ class FirebaseService {
 
     if (!FirebaseConfig.isConfigured && options == null) {
       _initialized = false;
+      // Key names only — never values.
       debugPrint(
-        '⚠️ [SmartClothes] Firebase yapılandırması mevcut değil — '
+        '⚠️ [SmartClothes] Firebase yapılandırması eksik '
+        '(${FirebaseConfig.missingKeys.join(', ')}) — '
         'Firebase başlatma işlemi kontrollü şekilde atlandı.\n'
         '   Uygulama demo modunda ve çevrimdışı çalışmaya devam ediyor.\n'
-        '   Firebase kurulum adımları için docs/firebase-setup.md belgesini inceleyin.',
+        '   Kurulum: docs/firebase-setup.md ve docs/mvp-release-checklist.md.',
       );
       return;
     }

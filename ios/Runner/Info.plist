@@ -14,10 +14,12 @@
 	<string>6.0</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Bulunduğun yerin hava durumunu gösterip kombinlerini havaya göre sıralamak için konumun yalnızca uygulama açıkken kullanılır. Arka planda takip edilmez; istersen konum vermeden şehir seçebilirsin.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Kıyafet fotoğrafı eklemek için kullanılır. Bu sürümde fotoğraflar yalnızca fotoğraf arşivinden seçilir; kamera açılmaz.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Gardırobuna kıyafet fotoğrafı ekleyebilmen için fotoğraf arşivine erişim gerekir.</string>
 	<key>CFBundleName</key>
-	<string>smartclothes</string>
+	<string>SmartClothes</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

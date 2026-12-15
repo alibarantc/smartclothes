@@ -102,6 +102,19 @@ jobs:
           path: build/app/outputs/flutter-apk/app-debug.apk
           retention-days: 7
 
+      # Release candidate check: same release configuration as the store
+      # build (R8, target SDK 36). CI has no upload key, so this bundle is
+      # signed with the debug key and cannot be uploaded to Google Play.
+      - name: Build Android App Bundle (release, debug-signed)
+        run: flutter build appbundle --release
+
+      - name: Upload release AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartclothes-release-ci-debugsigned.aab
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 7
+
   ios-build-check:
     name: iOS Build (macOS)
     runs-on: macos-latest
@@ -121,5 +134,21 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build iOS (no-codesign)
-        run: flutter build ios --release --no-codesign
+      - name: Xcode version
+        run: xcodebuild -version
+
+      # Builds the release app and an Xcode archive. CI has no signing
+      # certificate, so no .ipa is exported; TestFlight needs a signed one.
+      - name: Build iOS release archive (no-codesign)
+        run: flutter build ipa --release --no-codesign
+
+      - name: Zip iOS archive
+        run: |
+          cd build/ios/archive
+          ditto -c -k --keepParent Runner.xcarchive "$GITHUB_WORKSPACE/Runner-unsigned.xcarchive.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smartclothes-ios-unsigned.xcarchive
+          path: Runner-unsigned.xcarchive.zip
+          retention-days: 7

@@ -12,6 +12,18 @@ if (localPropertiesFile.exists()) {
     }
 }
 
+// Release signing: android/key.properties (git-ignored) points to the upload
+// keystore. Without it a release build is signed with the debug key, which
+// Google Play refuses — such a build is only for local checks.
+def keystoreProperties = new Properties()
+def keystorePropertiesFile = rootProject.file('key.properties')
+def hasReleaseSigning = keystorePropertiesFile.exists()
+if (hasReleaseSigning) {
+    keystorePropertiesFile.withReader('UTF-8') { reader ->
+        keystoreProperties.load(reader)
+    }
+}
+
 def flutterVersionCode = localProperties.getProperty('flutter.versionCode')
 if (flutterVersionCode == null) {
     flutterVersionCode = '1'
@@ -24,7 +36,10 @@ if (flutterVersionName == null) {
 
 android {
     namespace "com.example.smartclothes"
-    compileSdk flutter.compileSdkVersion
+    // Google Play: new apps and updates must target Android 16 (API 36)
+    // since 31 Aug 2026. Flutter 3.24's defaults are 34, so both are set
+    // explicitly here.
+    compileSdk 36
     ndkVersion flutter.ndkVersion
 
     compileOptions {
@@ -46,15 +61,35 @@ android {
     defaultConfig {
         applicationId "com.example.smartclothes"
         minSdkVersion 23
-        targetSdkVersion flutter.targetSdkVersion
+        targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
         multiDexEnabled true
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            // R8 is on for release; the Flutter Gradle plugin adds
+            // proguard-rules.pro (notification plugin rules) automatically.
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            } else {
+                logger.warn('SmartClothes: android/key.properties yok; ' +
+                        'release derlemesi debug anahtarıyla imzalanıyor ' +
+                        "(Google Play'e yüklenemez).")
+                signingConfig signingConfigs.debug
+            }
         }
     }
 }

@@ -179,6 +179,7 @@ erDiagram
   - [x] Yerel bildirimler: günlük kombin, çamaşır ve kullanılmayan parça hatırlatmaları ([docs](docs/notifications.md))
   - [x] Tasarım yenilemesi: krem/kömür/zeytin yeşili tema, ortak bileşenler, Ana Sayfa'da günün kombini, fotoğraflı dolap ve kombin kartları, erişilebilirlik testleri ([docs](docs/design-system.md))
   - [x] Hesap izolasyonu denetimi (Firestore + Storage kural testleri, hesap değişiminde geç gelen sonuçlar) ve ölçümlü performans iyileştirmeleri ([docs](docs/performance-and-account-isolation.md))
+  - [ ] 0.1.0 MVP yayın adayı: yapılandırma ve CI çıktıları hazır; uygulama kimliği, imzalama, hesap silme ve cihaz testleri bekliyor ([kontrol listesi](docs/mvp-release-checklist.md), [CHANGELOG](CHANGELOG.md))
   - [ ] Uzaktan (push) bildirimler — kapsam dışı
 
 ---
