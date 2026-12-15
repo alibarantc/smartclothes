@@ -11,6 +11,8 @@ Bu dosyadaki sürüm numaraları `pubspec.yaml` ile aynıdır (`sürüm+derleme`
 - App Store ikonu ve gizlilik bildirimi (privacy manifest) mağaza kurallarına uygun hale getirildi.
 - Uygulama iPhone için dikey yönde çalışıyor.
 - Codemagic ile iOS release derlemesi ve TestFlight yüklemesi eklendi (`codemagic.yaml`, `docs/codemagic-ios.md`).
+- **Uygulama içinden hesap silme** (Profil → Hesabı Sil): şifreyle onay; kıyafetler, fotoğraflar, kombinler, kullanım geçmişi, Stil Kutusu ve alışveriş verileri, bu cihazdaki tercihler ve hesap kalıcı olarak silinir. İnternet yoksa hiçbir şey silinmez.
+- Profildeki sürüm bilgisi 1.0.0 olarak güncellendi.
 
 ## [0.1.0] — MVP yayın adayı (beta) — yayımlanmadı
 
@@ -33,7 +35,6 @@ SmartClothes, dolabındaki kıyafetlerden sana kombin öneren kişisel stil asis
 
 ### Bilinen sınırlamalar
 
-- **Hesap silme:** Uygulama içinde hesap silme yok. Verilerinin silinmesini istersen geliştiriciye yaz. App Store ve Google Play'de genel yayından önce bu eklenecek.
 - **Senkronizasyon:** Hesapla kullanırken veriler Firebase'de saklanır. Demo verileri hesaba taşınmaz.
 - **Kamera:** Fotoğraflar yalnızca galeriden seçilebilir.
 - **Dil:** Arayüz yalnızca Türkçe.

@@ -3,6 +3,7 @@ import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_button.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
+import 'package:smartclothes/features/account/presentation/delete_account_screen.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/notifications/presentation/notification_settings_screen.dart';
 import 'package:smartclothes/features/onboarding/presentation/profile_preferences_panel.dart';
@@ -178,7 +179,7 @@ class ProfileScreen extends StatelessWidget {
                     const _ProfilePlaceholderTile(
                       icon: Icons.info_outline_rounded,
                       title: 'Uygulama Sürümü',
-                      subtitle: 'v0.3.0 (Alpha)',
+                      subtitle: 'v1.0.0',
                       badgeText: 'Güncel',
                     ),
                   ],
@@ -198,6 +199,33 @@ class ProfileScreen extends StatelessWidget {
                       Navigator.of(context).popUntil((route) => route.isFirst);
                       await authService.signOut();
                     },
+                  );
+                },
+              ),
+
+              // Signed-in accounts can be deleted from inside the app
+              // (App Store 5.1.1(v), Google Play). Demo data is not an account.
+              ValueListenableBuilder<bool>(
+                valueListenable: authService.isDemoMode,
+                builder: (context, isDemo, _) {
+                  if (isDemo || authService.currentUser == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: TextButton.icon(
+                      key: const ValueKey('profile-delete-account'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.error,
+                      ),
+                      icon: const Icon(Icons.delete_forever_outlined),
+                      label: const Text('Hesabı Sil'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DeleteAccountScreen(),
+                        ),
+                      ),
+                    ),
                   );
                 },
               ),
