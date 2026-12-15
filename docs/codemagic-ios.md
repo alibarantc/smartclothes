@@ -69,7 +69,22 @@ Derleme şunları yapar:
 - **Dahili test:** TestFlight → Dahili Test → grup oluştur → kendini ekle. İnceleme gerekmez.
 - **Harici test:** Beta App Review gerekir. Test bilgileri ve demo hesap (veya "Demo Olarak Devam Et" açıklaması) istenir.
 
-## 6. Bu repodan doğrulanamayanlar
+## 6. App Store Connect gizlilik bilgileri
+
+**App Privacy** bölümünü `ios/Runner/PrivacyInfo.xcprivacy` ile tutarlı doldur:
+
+- **İzleme (tracking):** Yok.
+- **Kimliğine bağlı toplanan veriler** (amaç: uygulama işlevi):
+  - E-posta adresi
+  - Kullanıcı kimliği
+  - Fotoğraflar
+  - Diğer kullanıcı içeriği (kıyafet, kombin, giyim ve alışveriş kayıtları)
+  - Diğer finansal bilgiler (kullanıcının girdiği bütçe ve harcamalar)
+- **Kimliğe bağlı olmayan:** Yaklaşık konum. Hava durumu için Open-Meteo'ya yuvarlanmış koordinat gönderilir.
+
+Bu yanıtlar uygulamanın bugünkü davranışına göredir. Uygulamaya analitik, reklam veya çökme raporlama eklenirse ikisi birlikte güncellenmeli. **Gizlilik politikası URL'si** de bu bölümde zorunlu; henüz yok.
+
+## 7. Bu repodan doğrulanamayanlar
 
 - Codemagic derlemesi bu ortamda çalıştırılamadı. YAML sözdizimi ve betikler yerelde kontrol edildi; asıl doğrulama ilk Codemagic derlemesi olacak.
 - İmzalama, TestFlight yüklemesi ve gerçek iPhone'da çalıştırma hesap erişimi gerektirir.

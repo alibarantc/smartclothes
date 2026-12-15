@@ -2,6 +2,16 @@
 
 Bu dosyadaki sürüm numaraları `pubspec.yaml` ile aynıdır (`sürüm+derleme`).
 
+## [1.0.0] — App Store ilk sürüm hazırlığı — yayımlanmadı
+
+0.1.0 yayın adayının içeriğiyle aynı; App Store'a çıkış için sürüm 1.0.0 (derleme 1) yapıldı.
+
+- iOS bundle kimliği `com.alibarantc.smartclothes`. Android paket adı değişmedi.
+- iOS izin metinleri gerçek kullanıma göre düzenlendi.
+- App Store ikonu ve gizlilik bildirimi (privacy manifest) mağaza kurallarına uygun hale getirildi.
+- Uygulama iPhone için dikey yönde çalışıyor.
+- Codemagic ile iOS release derlemesi ve TestFlight yüklemesi eklendi (`codemagic.yaml`, `docs/codemagic-ios.md`).
+
 ## [0.1.0] — MVP yayın adayı (beta) — yayımlanmadı
 
 İlk beta sürümü. Bu sürüm henüz TestFlight'a veya Google Play'e yüklenmedi. Yayın engelleri ve doğrulama durumu için bkz. [docs/mvp-release-checklist.md](docs/mvp-release-checklist.md).

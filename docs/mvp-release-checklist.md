@@ -29,7 +29,7 @@ Son güncelleme: 15 Aralık 2026 (Commit #22). Mağaza kuralları resmi belgeler
 |---|---|---|---|
 | Uygulama kimliği | ❌ `com.example.smartclothes` | ✅ `com.alibarantc.smartclothes` | Beta + Genel (Android) |
 | Görünen ad | ✅ `SmartClothes` (önceden `smartclothes`) | ✅ `SmartClothes` | — |
-| İkon | ⚠️ Geçici, genel bir halka ikonu | ⚠️ Aynı ikon (1024 px dahil) | Genel |
+| İkon | ⚠️ Geçici, genel bir halka ikonu | ⚠️ Aynı geçici ikon. 1024 px, alfa kanalı kaldırıldı ve tek boyutlu katalog düzeltildi (App Store şartı) | Genel |
 | Açılış ekranı | ⚠️ Flutter varsayılanı (düz arka plan) | ⚠️ Flutter varsayılanı (LaunchScreen) | — |
 | Konum izni | ✅ Yalnızca yaklaşık konum (`ACCESS_COARSE_LOCATION`); arka plan konumu yok | ✅ Yalnızca uygulama açıkken; "her zaman" izni kodu derlemeden çıkarıldı (Podfile) | — |
 | Fotoğraf | ✅ Galeriden seçim; ek depolama izni tanımlı değil | ✅ Fotoğraf arşivi metni; kamera metni eklendi (image_picker mağaza kuralı gereği) | — |
@@ -38,6 +38,9 @@ Son güncelleme: 15 Aralık 2026 (Commit #22). Mağaza kuralları resmi belgeler
 | Release imzalama | ⚠️ `android/key.properties` varsa yükleme anahtarıyla imzalanıyor; yoksa debug anahtarıyla (Play kabul etmez) | 🔒 Sertifika ve provisioning profili yok | Beta + Genel |
 | Hedef API (Play) | ⚠️ `compileSdk` ve `targetSdk` 36 yapıldı; Flutter 3.24 ve AGP 8.1 ile derleme CI'da doğrulanıyor | — | Beta + Genel |
 | Bildirim R8 kuralları | ✅ `proguard-rules.pro` (Gson) ve `res/raw/keep.xml` (bildirim ikonu); ⚠️ release cihazda zamanlanmış bildirim denenmedi | — | Beta |
+| iOS cihaz ve yön | — | ✅ Yalnızca iPhone, dikey (iPad ekran görüntüsü gerekmez; iPad'de iPhone uygulaması olarak açılır). iPad desteği sonradan eklenebilir, ama yayımlandıktan sonra kaldırılamaz. | — |
+| iOS en düşük sürüm | — | ✅ iOS 13.0 (Firebase 11 şartı); Podfile, proje ve AppFrameworkInfo aynı | — |
+| Şifreleme beyanı | — | ✅ `ITSAppUsesNonExemptEncryption = false` (yalnızca sistem HTTPS'i) | — |
 | Derleme SDK'sı (Apple) | — | ⚠️ CI `macos-26` imajında derliyor; `xcodebuild -version` adımı CI günlüğüne yazıyor | Beta + Genel |
 
 ### Uygulama kimliği (karar gerekiyor)
@@ -69,6 +72,7 @@ Kimlik mağazada yayımlandıktan sonra değiştirilemez. Bu yüzden seçimi gel
 | Android debug APK | CI (`smartclothes-debug.apk`) |
 | Android release AAB | CI (`smartclothes-release-ci-debugsigned.aab`). **Debug anahtarıyla imzalı, Play'e yüklenemez**; release yapılandırmasının (R8, API 36) derlendiğini gösterir. |
 | iOS release arşivi | CI (`smartclothes-ios-unsigned.xcarchive`). **İmzasız**; `.ipa` üretilmez, TestFlight'a yüklenemez. |
+| İmzalı iOS IPA → TestFlight | Codemagic `ios-testflight` iş akışı (`codemagic.yaml`, `docs/codemagic-ios.md`). 🔒 Codemagic hesabı kurulunca çalıştırılabilir. |
 | İmzalı AAB / IPA | 🔒 İmzalama erişimi yok |
 
 ### Android imzalama adımları
@@ -114,7 +118,7 @@ Kimlik mağazada yayımlandıktan sonra değiştirilemez. Bu yüzden seçimi gel
 | Play: 13 Kasım 2023'ten sonra açılmış **kişisel** geliştirici hesabında üretime geçmeden önce en az 12 testçiyle 14 gün kesintisiz kapalı test | [Test gereklilikleri](https://support.google.com/googleplay/android-developer/answer/14151465) | 🔒 Hesap türü bilinmiyor | — | Engel (kişisel hesapsa) |
 | Apple: hesap açılabilen uygulamada, hesap silmeyi uygulama içinden başlatabilme | [Offering account deletion](https://developer.apple.com/support/offering-account-deletion-in-your-app) | ❌ | ❓ Dahili TestFlight'ı engellemez; dış test incelemesinde sorun çıkabilir | Engel |
 | Apple: 28 Nisan 2026'dan beri Xcode 26 ve iOS 26 SDK ile derleme | [SDK minimum requirements](https://developer.apple.com/news/upcoming-requirements/?id=04282026a) | ⚠️ CI `macos-26` imajı; Xcode sürümü CI günlüğünde | Engel | Engel |
-| Apple: gerekçeli API'ler için gizlilik bildirimi (privacy manifest) | [Required reason API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api) | ❓ Uygulama kodu bu API'leri doğrudan kullanmıyor; eklentilerin kendi bildirimleri olmalı. İlk yüklemede App Store Connect e-postası kontrol edilmeli. | ❓ | ❓ |
+| Apple: gerekçeli API'ler için gizlilik bildirimi (privacy manifest) | [Required reason API](https://developer.apple.com/documentation/bundleresources/describing-use-of-required-reason-api) | ✅ Uygulama düzeyinde `ios/Runner/PrivacyInfo.xcprivacy` eklendi: izleme yok, toplanan veri türleri beyan edildi; uygulama kodu gerekçeli API kullanmıyor. Kullanılan eklentilerin (shared_preferences, path_provider, image_picker, geolocator, url_launcher, flutter_local_notifications) ve Firebase SDK'nın kendi bildirimleri var. ❓ İlk yüklemede App Store Connect e-postası kontrol edilmeli. | ❓ | ❓ |
 | Apple: gizlilik politikası URL'si, App Privacy bilgileri, güncel yaş derecelendirmesi soruları | App Store Connect | ❌ / 🔒 | Dış test için gerekli | Engel |
 | Open-Meteo: ücretsiz API yalnızca ticari olmayan kullanım için; günde 10.000'den az çağrı; CC BY 4.0 atıf | [Open-Meteo Terms](https://open-meteo.com/en/terms) | ⚠️ Atıf uygulamada var ("Hava verisi: Open-Meteo.com (CC BY 4.0)"); istekler önbellekli. Uygulama ücretli olursa veya reklam veya abonelik eklenirse ücretli plan gerekir. | ❓ Ücretsiz beta için uygun görünüyor | Karar gerekiyor |
 
