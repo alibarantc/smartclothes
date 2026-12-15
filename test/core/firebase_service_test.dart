@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartclothes/core/config/firebase_config.dart';
 import 'package:smartclothes/core/services/firebase/firebase_service.dart';
@@ -24,12 +25,63 @@ void main() {
       },
     );
 
-    test('FirestoreService.instance returns null when Firebase is uninitialized', () {
+    test(
+        'FirestoreService.instance returns null when Firebase is uninitialized',
+        () {
       expect(FirestoreService.instance, isNull);
     });
 
-    test('StorageService.instance returns null when Firebase is uninitialized', () {
+    test('StorageService.instance returns null when Firebase is uninitialized',
+        () {
       expect(StorageService.instance, isNull);
+    });
+  });
+
+  // Commit #22: release builds get their Firebase project from build-time
+  // values (--dart-define-from-file); nothing is stored in the repository.
+  group('FirebaseConfig from build values', () {
+    const complete = {
+      'FIREBASE_PROJECT_ID': 'demo-project',
+      'FIREBASE_MESSAGING_SENDER_ID': '123',
+      'FIREBASE_STORAGE_BUCKET': 'demo-project.appspot.com',
+      'FIREBASE_ANDROID_API_KEY': 'android-key',
+      'FIREBASE_ANDROID_APP_ID': '1:123:android:abc',
+      'FIREBASE_IOS_API_KEY': 'ios-key',
+      'FIREBASE_IOS_APP_ID': '1:123:ios:abc',
+      'FIREBASE_IOS_BUNDLE_ID': 'com.example.smartclothes',
+    };
+
+    test('a complete set gives each platform its own app', () {
+      final android =
+          FirebaseConfig.optionsFor(TargetPlatform.android, complete)!;
+      expect(android.appId, '1:123:android:abc');
+      expect(android.apiKey, 'android-key');
+      expect(android.projectId, 'demo-project');
+      expect(android.storageBucket, 'demo-project.appspot.com');
+      final ios = FirebaseConfig.optionsFor(TargetPlatform.iOS, complete)!;
+      expect(ios.appId, '1:123:ios:abc');
+      expect(ios.iosBundleId, 'com.example.smartclothes');
+    });
+
+    test('a partial set never starts Firebase and names what is missing', () {
+      final partial = {...complete}
+        ..remove('FIREBASE_STORAGE_BUCKET')
+        ..['FIREBASE_ANDROID_APP_ID'] = '  ';
+      expect(
+          FirebaseConfig.optionsFor(TargetPlatform.android, partial), isNull);
+      expect(FirebaseConfig.missingKeysFor(TargetPlatform.android, partial),
+          ['FIREBASE_STORAGE_BUCKET', 'FIREBASE_ANDROID_APP_ID']);
+      // iOS only needs its own keys besides the shared ones.
+      final iosOnly = {...complete}..remove('FIREBASE_ANDROID_API_KEY');
+      expect(FirebaseConfig.optionsFor(TargetPlatform.iOS, iosOnly), isNotNull);
+    });
+
+    test('unsupported platforms stay unconfigured', () {
+      expect(FirebaseConfig.optionsFor(TargetPlatform.linux, complete), isNull);
+    });
+
+    test('this test build has no Firebase values', () {
+      expect(FirebaseConfig.missingKeys, isNotEmpty);
     });
   });
 }

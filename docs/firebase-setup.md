@@ -33,7 +33,10 @@
 
 ## 2. Android ve iOS Uygulamalarını Kaydetme
 
-SmartClothes projesinin paket kimliği her iki platformda da `com.example.smartclothes` olarak tanımlıdır.
+SmartClothes projesinin paket kimliği şu an her iki platformda da `com.example.smartclothes` olarak tanımlıdır.
+
+> [!WARNING]
+> Google Play `com.example` ile başlayan paket adlarını kabul etmez; App Store için de size ait, Apple Developer hesabında kayıtlı bir bundle kimliği gerekir. Yayından önce kalıcı kimlik seçilip uygulamada değiştirilmeli ve Firebase uygulamaları o kimlikle kaydedilmelidir (bkz. `docs/mvp-release-checklist.md`). Kimlik mağazada yayımlandıktan sonra değiştirilemez.
 
 ### Android Yapılandırması
 1. Firebase Console ana sayfasında **Android simgesine** tıklayın.
@@ -84,35 +87,30 @@ FlutterFire CLI, Firebase yapılandırmasını otomatik olarak yönetir.
 
 ---
 
-## 4. `flutterfire configure` İşlemi
+## 4. Firebase Değerlerini Derlemeye Verme
 
-Proje kök dizininde şu komutu çalıştırın:
+Uygulama Firebase proje değerlerini **derleme zamanında** alır; repoda hiçbir proje değeri tutulmaz (`lib/core/config/firebase_config.dart`). `flutterfire configure` tarafından üretilen `lib/firebase_options.dart` kullanılmaz.
+
+1. `firebase.env.example.json` dosyasını `firebase.env.json` adıyla kopyalayın. Bu dosya `.gitignore` listesindedir, commit etmeyin.
+2. Değerleri Firebase Console → Proje ayarları → Uygulamalarınız bölümünden doldurun:
+
+| Anahtar | Nereden |
+|---|---|
+| `FIREBASE_PROJECT_ID` | Proje kimliği |
+| `FIREBASE_MESSAGING_SENDER_ID` | Proje numarası |
+| `FIREBASE_STORAGE_BUCKET` | Storage paketi (ör. `<proje>.firebasestorage.app`) |
+| `FIREBASE_ANDROID_API_KEY` / `FIREBASE_ANDROID_APP_ID` | Android uygulaması (`google-services.json` içindeki `current_key` ve `mobilesdk_app_id`) |
+| `FIREBASE_IOS_API_KEY` / `FIREBASE_IOS_APP_ID` / `FIREBASE_IOS_BUNDLE_ID` | iOS uygulaması (`GoogleService-Info.plist` içindeki `API_KEY`, `GOOGLE_APP_ID`, `BUNDLE_ID`) |
+
+3. Çalıştırma ve derleme komutlarına dosyayı ekleyin:
 
 ```bash
-flutterfire configure
+flutter run --dart-define-from-file=firebase.env.json
+flutter build appbundle --release --dart-define-from-file=firebase.env.json
+flutter build ipa --release --dart-define-from-file=firebase.env.json
 ```
 
-Bu komut:
-- Firebase hesabınızdaki projeleri listeler; oluşturduğunuz `smartclothes-app` projesini seçin.
-- Desteklenecek platformları seçmenizi ister: `android` ve `ios` seçin.
-- Platform kayıtlarını doğrular ve `lib/firebase_options.dart` dosyasını oluşturur.
-
-Oluşturulan `lib/firebase_options.dart` dosyasını `lib/core/config/firebase_config.dart` içine bağlayabilirsiniz:
-
-```dart
-// lib/core/config/firebase_config.dart
-import 'package:firebase_core/firebase_core.dart';
-import 'package:smartclothes/firebase_options.dart';
-
-class FirebaseConfig {
-  FirebaseConfig._();
-
-  static FirebaseOptions? get currentPlatformOptions =>
-      DefaultFirebaseOptions.currentPlatform;
-
-  static bool get isConfigured => true;
-}
-```
+Bir platformun anahtarlarından biri bile eksikse Firebase hiç başlatılmaz: uygulama demo modunda açılır, giriş ve kayıt ekranları "bulut hesapları bu sürümde yapılandırılmamış" kartını gösterir. Konsola yalnızca eksik anahtarların **adları** yazılır.
 
 ---
 
@@ -156,23 +154,22 @@ Kıyafet fotoğraflarının saklanması için Cloud Storage kullanılır.
 
 ---
 
-## 8. Güvenlik Kurallarını Dağıtma (Deploy)
-
-SmartClothes reposunda önceden tanımlanmış başlangıç güvenlik kuralları mevcuttur:
+## 8. Güvenlik Kurallarını ve İndeksleri Dağıtma (Deploy)
 
 | Dosya | Açıklama |
 |---|---|
-| `firestore.rules` | Firestore veri tabanı güvenlik kuralları |
-| `storage.rules` | Firebase Storage dosya erişim güvenlik kuralları |
-| `firebase.json` | Firebase CLI yapılandırma dosyası |
+| `firestore.rules` | Firestore güvenlik kuralları (yalnızca hesap sahibi kendi `users/{uid}` verisine erişir) |
+| `firestore.indexes.json` | Kaydedilen kombinler, kullanım geçmişi vb. sorgularının bileşik indeksleri |
+| `storage.rules` | Kıyafet fotoğrafları: yalnızca sahibi, en çok 8 MiB, jpeg/png/webp |
+| `firebase.json` | Firebase CLI yapılandırması |
 
-Mevcut kurallar istemci tarafındaki tüm okuma ve yazma işlemlerini varsayılan olarak **reddedecek (`allow read, write: if false;`)** şekilde ayarlanmıştır. Kullanıcı kimlik doğrulama sistemi (Commit #05) ile kullanıcılar doğrulanmış olsa dahi, gardırop CRUD işlemleri (Commit #06) tamamlanana kadar veritabanı kuralları sıkı güvenlik amacıyla kapalı kalır.
-
-Kuralları Firebase'e göndermek için terminalden:
+Dağıtmadan önce kural testlerini emülatörde çalıştırın (`cd firestore-tests && npm ci && npm test`), ardından:
 
 ```bash
-firebase deploy --only firestore:rules,storage
+firebase deploy --only firestore:rules,firestore:indexes,storage --project <proje-kimliği>
 ```
+
+İndekslerin oluşması birkaç dakika sürebilir (Firebase Console → Firestore → İndeksler). Geri dönüş için önceki sürümün etiketindeki dosyaları yeniden dağıtın; ayrıntılar `docs/mvp-release-checklist.md` içinde.
 
 ---
 

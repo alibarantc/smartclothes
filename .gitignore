@@ -84,6 +84,16 @@ lib/firebase_options.dart
 google-services.json
 GoogleService-Info.plist
 .firebaserc
+# Build-time Firebase values (see firebase.env.example.json)
+firebase.env.json
+*.env.json
+!firebase.env.example.json
+# Release signing — keystores and their passwords never go in the repo
+*.jks
+*.keystore
+android/key.properties
+*.p12
+*.mobileprovision
 
 
 # Firestore rules test tooling

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The reminder notifications use the launcher icon as their small icon
+     (lib/features/notifications/services/plugin_notification_scheduler.dart).
+     The plugin looks it up by name at runtime, so resource shrinking must
+     not remove it. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@mipmap/ic_launcher" />
