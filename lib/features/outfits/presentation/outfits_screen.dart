@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:smartclothes/core/widgets/state_views.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/onboarding/services/preferences_store.dart';
@@ -269,26 +270,11 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     );
   }
 
-  Widget _notice(ThemeData theme, String key, String text) {
-    return Container(
-      key: ValueKey(key),
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: AppRadius.roundedSm,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, size: 18, color: theme.colorScheme.primary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(text, style: theme.textTheme.bodySmall)),
-        ],
-      ),
-    );
-  }
+  Widget _notice(ThemeData theme, String key, String text) => Padding(
+        key: ValueKey(key),
+        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+        child: SmartNotice(text: text, icon: Icons.wb_cloudy_outlined),
+      );
 
   /// Save (bookmark) and favourite buttons for a recommendation card.
   Widget _suggestionActions(int index, SuggestedOutfit suggested) {
@@ -324,8 +310,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
         IconButton(
           key: ValueKey('save-suggestion-$index'),
           tooltip: saved != null ? 'Kaydedildi' : 'Kombini kaydet',
-          onPressed:
-              canSave ? () => _saveSuggestion(suggested, saved) : null,
+          onPressed: canSave ? () => _saveSuggestion(suggested, saved) : null,
           icon: Icon(
             saved != null ? Icons.bookmark : Icons.bookmark_border,
             color: saved != null ? colors.primary : null,
@@ -338,9 +323,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
               : 'Favorilere ekle',
           onPressed: canSave ? () => _favoriteSuggestion(suggested) : null,
           icon: Icon(
-            saved?.isFavorite ?? false
-                ? Icons.favorite
-                : Icons.favorite_border,
+            saved?.isFavorite ?? false ? Icons.favorite : Icons.favorite_border,
             color: saved?.isFavorite ?? false ? colors.error : null,
           ),
         ),
@@ -375,8 +358,8 @@ class _OutfitsScreenState extends State<OutfitsScreen>
         season: _season,
         occasion: _occasion,
       );
-      messenger.showSnackBar(
-          const SnackBar(content: Text('Kombin kaydedildi.')));
+      messenger
+          .showSnackBar(const SnackBar(content: Text('Kombin kaydedildi.')));
     } catch (error) {
       messenger.showSnackBar(
           SnackBar(content: Text(savedOutfitErrorMessage(error))));
@@ -412,8 +395,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
   bool _wornToday(List<ClothingItem> items) {
     final fingerprint =
         WearHistoryEntry.fingerprintOf(items.map((item) => item.id));
-    return _wear.todaysEntries
-        .any((entry) => entry.fingerprint == fingerprint);
+    return _wear.todaysEntries.any((entry) => entry.fingerprint == fingerprint);
   }
 
   Future<void> _wearSuggestion(SuggestedOutfit suggested) async {
@@ -437,10 +419,12 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     final clean = _wardrobe
         .where((item) => item.laundryStatus == LaundryStatus.clean)
         .where((item) =>
-            _season == null || item.seasons.isEmpty ||
+            _season == null ||
+            item.seasons.isEmpty ||
             item.seasons.contains(_season))
         .where((item) =>
-            _occasion == null || item.occasions.isEmpty ||
+            _occasion == null ||
+            item.occasions.isEmpty ||
             item.occasions.contains(_occasion))
         .toList();
     final categories = clean.map((item) => item.category).toSet();
@@ -453,6 +437,75 @@ class _OutfitsScreenState extends State<OutfitsScreen>
       return 'Temiz üst + alt veya elbise ekle.';
     }
     return 'Seçilen filtrelere uygun temiz parçalar bulunamadı.';
+  }
+
+  Widget _suggestionCard(int index, SuggestedOutfit suggested) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      key: ValueKey('suggestion-$index'),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Kombin ${index + 1}',
+                      style: theme.textTheme.titleMedium),
+                ),
+                _suggestionActions(index, suggested),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            // Photos first: the garments are what the user scans.
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final item in suggested.items)
+                  GarmentPhoto(
+                      item: item, images: _images, size: 68, radius: 12),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: WearTodayButton(
+                key: ValueKey('wear-suggestion-$index'),
+                worn: _wornToday(suggested.items),
+                onPressed: () => _wearSuggestion(suggested),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ...suggested.items.map((item) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '${item.name} · ${item.category.label} · ${item.color}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                )),
+            if (suggested.reasons.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text('Neden bu kombin?',
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(color: colors.onSurfaceVariant)),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final reason in suggested.reasons)
+                    SmartTag(label: reason, icon: Icons.check_rounded),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -530,211 +583,140 @@ class _OutfitsScreenState extends State<OutfitsScreen>
           controller: _tabs,
           children: [
             _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _error != null
-                ? Center(
-                    child: TextButton.icon(
-                      icon: const Icon(Icons.refresh),
-                      onPressed: _reload,
-                      label: Text(_error!),
-                    ),
-                  )
-                : ListView(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    children: [
-                      Text('Gerçek kıyafetlerden öneri',
-                          style: theme.textTheme.titleLarge),
-                      const SizedBox(height: AppSpacing.xs),
-                      const Text(
-                        'Öneriler yalnızca dolabındaki temiz parçalarla hazırlanır. '
-                        'Yapay zekâ kullanılmaz.',
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        _personalization.hasSignals
-                            ? 'Stil tercihlerin ve beğendiğin renkler sıralamaya dahil.'
-                            : 'Kişiselleştirmek için Profil’de stil tercihi veya 5 referans kombin seç.',
-                        key: const ValueKey('personalization-status'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.primary,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      _weatherStatus(theme, weather),
-                      const SizedBox(height: AppSpacing.md),
-                      if (_wardrobe.isNotEmpty) ...[
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.sm,
-                          children: [
-                            // Bounded width + isExpanded keeps long labels
-                            // from overflowing on narrow (320 pt) screens.
-                            ConstrainedBox(
-                              constraints:
-                                  const BoxConstraints(maxWidth: 220),
-                              child: DropdownButton<ClothingSeason?>(
-                              key: const ValueKey('outfits-season-filter'),
-                              isExpanded: true,
-                              value: _season,
-                              hint: const Text('Tüm mevsimler'),
-                              items: [
-                                const DropdownMenuItem<ClothingSeason?>(
-                                  value: null,
-                                  child: Text('Tüm mevsimler'),
-                                ),
-                                ...ClothingSeason.values.map((value) =>
-                                    DropdownMenuItem<ClothingSeason?>(
-                                      value: value,
-                                      child: Text(value.label),
-                                    )),
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _season = value),
-                            ),
-                            ),
-                            ConstrainedBox(
-                              constraints:
-                                  const BoxConstraints(maxWidth: 220),
-                              child: DropdownButton<ClothingOccasion?>(
-                              key: const ValueKey('outfits-occasion-filter'),
-                              isExpanded: true,
-                              value: _occasion,
-                              hint: const Text('Tüm kullanım alanları'),
-                              items: [
-                                const DropdownMenuItem<ClothingOccasion?>(
-                                  value: null,
-                                  child: Text('Tüm kullanım alanları'),
-                                ),
-                                ...ClothingOccasion.values.map((value) =>
-                                    DropdownMenuItem<ClothingOccasion?>(
-                                      value: value,
-                                      child: Text(value.label),
-                                    )),
-                              ],
-                              onChanged: (value) =>
-                                  setState(() => _occasion = value),
-                            ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                      if (results.isEmpty) ...[
-                        const SizedBox(height: AppSpacing.xl),
-                        Center(
-                          child: Icon(
-                            Icons.auto_awesome_outlined,
-                            size: 60,
-                            color: colors.primary,
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                    ? SmartErrorState(message: _error!, onRetry: _reload)
+                    : ListView(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        children: [
+                          Text('Gerçek kıyafetlerden öneri',
+                              style: theme.textTheme.titleMedium),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Öneriler yalnızca dolabındaki temiz parçalarla '
+                            'hazırlanır. Yapay zekâ kullanılmaz.',
+                            style: theme.textTheme.bodySmall
+                                ?.copyWith(color: colors.onSurfaceVariant),
                           ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          'Henüz oluşturulmuş bir kombin yok',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          !_hasAccount
-                              ? 'Kombin oluşturmak için giriş yap veya demo modunu aç.'
-                              : _wardrobe.isEmpty
-                                  ? 'Önce Dolabım ekranına kıyafetlerini ekle.'
-                                  : _missingPieces(),
-                          textAlign: TextAlign.center,
-                        ),
-                      ] else ...[
-                        if (weatherCompromise)
-                          _notice(
-                            theme,
-                            'outfits-weather-compromise',
-                            'Bugünkü havaya tam uygun parça bulunamadı; '
-                                'temiz kıyafetlerinden en uygun alternatifler '
-                                'gösteriliyor.',
-                          ),
-                        if (missingOuterwear)
-                          _notice(
-                            theme,
-                            'outfits-no-outerwear',
-                            'Bu hava için dolabında uygun temiz dış giyim '
-                                'bulunamadı. Mont, ceket veya yağmurluk '
-                                'eklersen kombinlere dahil edilir.',
-                          ),
-                        Text(
-                          '${results.length} kombin önerisi',
-                          key: const ValueKey('outfit-suggestion-count'),
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        ...results.asMap().entries.map((entry) {
-                          final suggested = entry.value;
-                          return Card(
-                            key: ValueKey('suggestion-${entry.key}'),
-                            margin: const EdgeInsets.only(
-                              bottom: AppSpacing.md,
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            _personalization.hasSignals
+                                ? 'Stil tercihlerin ve beğendiğin renkler sıralamaya dahil.'
+                                : 'Kişiselleştirmek için Profil’de stil tercihi veya 5 referans kombin seç.',
+                            key: const ValueKey('personalization-status'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.primary,
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              child: Column(
-                                crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          'Kombin ${entry.key + 1}',
-                                          style: theme.textTheme.titleMedium,
-                                        ),
+                          ),
+                          const SizedBox(height: 2),
+                          _weatherStatus(theme, weather),
+                          const SizedBox(height: AppSpacing.md),
+                          if (_wardrobe.isNotEmpty) ...[
+                            Row(
+                              children: [
+                                // Expanded + isExpanded keeps long labels
+                                // from overflowing on narrow (320 pt) screens.
+                                Expanded(
+                                  child: DropdownButton<ClothingSeason?>(
+                                    key:
+                                        const ValueKey('outfits-season-filter'),
+                                    isExpanded: true,
+                                    value: _season,
+                                    hint: const Text('Tüm mevsimler'),
+                                    items: [
+                                      const DropdownMenuItem<ClothingSeason?>(
+                                        value: null,
+                                        child: Text('Tüm mevsimler'),
                                       ),
-                                      _suggestionActions(
-                                          entry.key, suggested),
+                                      ...ClothingSeason.values.map((value) =>
+                                          DropdownMenuItem<ClothingSeason?>(
+                                            value: value,
+                                            child: Text(value.label),
+                                          )),
                                     ],
+                                    onChanged: (value) =>
+                                        setState(() => _season = value),
                                   ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  ...suggested.items.map((item) => Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: AppSpacing.xs,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Icon(Icons.checkroom_outlined,
-                                                color: colors.primary,
-                                                size: 20),
-                                            const SizedBox(width: AppSpacing.sm),
-                                            Expanded(
-                                              child: Text(
-                                                '${item.name} · ${item.category.label} '
-                                                '· ${item.color}',
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Wrap(
-                                    spacing: AppSpacing.sm,
-                                    runSpacing: AppSpacing.xs,
-                                    children: suggested.reasons.map((reason) =>
-                                        Chip(label: Text(reason))).toList(),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: DropdownButton<ClothingOccasion?>(
+                                    key: const ValueKey(
+                                        'outfits-occasion-filter'),
+                                    isExpanded: true,
+                                    value: _occasion,
+                                    hint: const Text('Tüm kullanım alanları'),
+                                    items: [
+                                      const DropdownMenuItem<ClothingOccasion?>(
+                                        value: null,
+                                        child: Text('Tüm kullanım alanları'),
+                                      ),
+                                      ...ClothingOccasion.values.map((value) =>
+                                          DropdownMenuItem<ClothingOccasion?>(
+                                            value: value,
+                                            child: Text(value.label),
+                                          )),
+                                    ],
+                                    onChanged: (value) =>
+                                        setState(() => _occasion = value),
                                   ),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: WearTodayButton(
-                                      key: ValueKey('wear-suggestion-${entry.key}'),
-                                      worn: _wornToday(suggested.items),
-                                      onPressed: () =>
-                                          _wearSuggestion(suggested),
-                                    ),
-                                  ),
-                                ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                          ],
+                          if (results.isEmpty) ...[
+                            const SizedBox(height: AppSpacing.xl),
+                            Center(
+                              child: Icon(
+                                Icons.auto_awesome_outlined,
+                                size: 60,
+                                color: colors.primary,
                               ),
                             ),
-                          );
-                        }),
-                      ],
-                    ],
-                  ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'Henüz oluşturulmuş bir kombin yok',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              !_hasAccount
+                                  ? 'Kombin oluşturmak için giriş yap veya demo modunu aç.'
+                                  : _wardrobe.isEmpty
+                                      ? 'Önce Dolabım ekranına kıyafetlerini ekle.'
+                                      : _missingPieces(),
+                              textAlign: TextAlign.center,
+                            ),
+                          ] else ...[
+                            if (weatherCompromise)
+                              _notice(
+                                theme,
+                                'outfits-weather-compromise',
+                                'Bugünkü havaya tam uygun parça bulunamadı; '
+                                    'temiz kıyafetlerinden en uygun alternatifler '
+                                    'gösteriliyor.',
+                              ),
+                            if (missingOuterwear)
+                              _notice(
+                                theme,
+                                'outfits-no-outerwear',
+                                'Bu hava için dolabında uygun temiz dış giyim '
+                                    'bulunamadı. Mont, ceket veya yağmurluk '
+                                    'eklersen kombinlere dahil edilir.',
+                              ),
+                            Text(
+                              '${results.length} kombin önerisi',
+                              key: const ValueKey('outfit-suggestion-count'),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            ...results.asMap().entries.map((entry) =>
+                                _suggestionCard(entry.key, entry.value)),
+                          ],
+                        ],
+                      ),
             SavedOutfitsTab(
               controller: _saved,
               images: _images,

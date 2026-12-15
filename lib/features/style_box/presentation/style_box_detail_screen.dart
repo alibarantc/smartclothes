@@ -290,8 +290,17 @@ class _StyleBoxDetailScreenState extends State<StyleBoxDetailScreen> {
             FilledButton.tonalIcon(
               key: const ValueKey('style-box-detail-shop'),
               onPressed: () => _searchStores(template.id),
-              icon: const Icon(Icons.search),
+              icon: const Icon(Icons.storefront_outlined),
               label: const Text('Mağazalarda Ara'),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(
+                'Mağazanın kendi sitesi açılır; fiyat ve stok orada görünür.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             FilledButton.icon(

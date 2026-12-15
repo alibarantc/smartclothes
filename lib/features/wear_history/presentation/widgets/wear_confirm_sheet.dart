@@ -391,10 +391,18 @@ class WearTodayButton extends StatelessWidget {
         color: worn ? Theme.of(context).colorScheme.primary : null,
       );
     }
-    return TextButton.icon(
+    if (worn) {
+      return TextButton.icon(
+        onPressed: onPressed,
+        icon: icon,
+        label: const Text('Bugün giyildi'),
+      );
+    }
+    // The main daily action: a filled (tonal) button.
+    return FilledButton.tonalIcon(
       onPressed: onPressed,
       icon: icon,
-      label: Text(worn ? 'Bugün giyildi' : 'Bugün Giydim'),
+      label: const Text('Bugün Giydim'),
     );
   }
 }
