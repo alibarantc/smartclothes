@@ -1,10 +1,10 @@
 {
   "name": "smartclothes-firestore-rules-tests",
   "private": true,
-  "description": "Firestore security rules tests against the Firebase emulator",
+  "description": "Firestore and Storage security rules tests against the Firebase emulators",
   "type": "module",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project demo-smartclothes --config ../firebase.json \"node --test --test-concurrency=1 --test-reporter=spec firestore.rules.test.mjs\""
+    "test": "firebase emulators:exec --only firestore,storage --project demo-smartclothes --config ../firebase.json \"node --test --test-concurrency=1 --test-reporter=spec firestore.rules.test.mjs storage.rules.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

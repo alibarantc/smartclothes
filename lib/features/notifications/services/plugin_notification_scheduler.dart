@@ -135,7 +135,8 @@ abstract final class NotificationBootstrap {
       }
     } catch (error) {
       // The app works without reminders.
-      debugPrint('Bildirimler başlatılamadı: $error');
+      // Only the error type: platform messages may carry device details.
+      debugPrint('Bildirimler başlatılamadı (${error.runtimeType}).');
     }
   }
 }

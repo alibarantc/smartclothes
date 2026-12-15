@@ -215,4 +215,49 @@ void main() {
         contains('zaten'));
     expect(wearErrorMessage(StateError('x')), contains('hiçbir değişiklik'));
   });
+
+  // Commit #21: a retry or a double tap never leaves a partial or a second
+  // record behind.
+  test('a retry after the first write finished stores nothing twice',
+      () async {
+    await controller.initialize('demo');
+    final draft =
+        draftOf(['top1', 'bottom1', 'shoe1'], controller.wardrobeById!);
+    final first = await controller.recordWear(
+        draft: draft, entryId: 'w1', dirtyItemIds: {'top1'});
+    expect(first.alreadyRecorded, isFalse);
+    final retry = await controller.recordWear(
+        draft: draftOf(['top1', 'bottom1', 'shoe1'], controller.wardrobeById!),
+        entryId: 'w1',
+        dirtyItemIds: {'top1'});
+    expect(retry.alreadyRecorded, isTrue);
+    expect(controller.totalEntries, 1);
+    expect(controller.todaysEntries.map((e) => e.id), ['w1']);
+    expect(controller.statistics.garments['top1']!.wearCount, 1);
+    final stored = await repository.inner.listWearHistory('demo');
+    expect(stored.entries.map((e) => e.id), ['w1']);
+  });
+
+  test('"Geri Al" tapped twice removes the record once', () async {
+    await controller.initialize('demo');
+    await controller.recordWear(
+        draft: draftOf(['top1', 'bottom1', 'shoe1'], controller.wardrobeById!),
+        entryId: 'w1',
+        dirtyItemIds: {'top1'});
+    final results = await Future.wait(
+        [controller.undoWear('w1'), controller.undoWear('w1')]);
+    expect(results.where((r) => r.wasPresent), hasLength(1));
+    expect(controller.totalEntries, 0);
+    expect(controller.todaysEntries, isEmpty);
+    expect(
+        controller.wardrobeById!['top1']!.laundryStatus, LaundryStatus.clean);
+    expect(controller.wardrobeById!['top1']!.wearCount, 0);
+    expect(controller.statistics.garments['top1']!.wearCount, 0);
+    expect((await repository.inner.listWearHistory('demo')).entries, isEmpty);
+    // The same day can be recorded again afterwards.
+    await controller.recordWear(
+        draft: draftOf(['top1', 'bottom1', 'shoe1'], controller.wardrobeById!),
+        entryId: 'w2');
+    expect(controller.totalEntries, 1);
+  });
 }

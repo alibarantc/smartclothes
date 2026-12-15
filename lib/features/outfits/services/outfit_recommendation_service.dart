@@ -33,23 +33,53 @@ class OutfitRecommendationService {
     WearUsageContext? usage,
   }) {
     if (limit <= 0) return <SuggestedOutfit>[];
-    return selectTop(
-      buildAll(
-        ownerId: ownerId,
-        wardrobe: wardrobe,
-        season: season,
-        occasion: occasion,
-        personalization: personalization,
-        weather: weather,
-        usage: usage,
-      ),
-      limit,
+    // Same result as selectTop(buildAll(...), limit), without building a
+    // suggestion (reasons, weather and usage details) for every one of the
+    // possibly hundreds of thousands of combinations: only the score is
+    // computed for each, and the best [limit] are kept (score desc, ID asc).
+    final best = <(int, String, List<ClothingItem>)>[];
+    bool beats(
+            int score, String key, (int, String, List<ClothingItem>) other) =>
+        score > other.$1 || (score == other.$1 && key.compareTo(other.$2) < 0);
+    _enumerate(
+      ownerId: ownerId,
+      wardrobe: wardrobe,
+      season: season,
+      occasion: occasion,
+      personalization: personalization,
+      weather: weather,
+      usage: usage,
+      visit: (garments) {
+        final score = _score(
+          garments,
+          season: season,
+          occasion: occasion,
+          personalization: personalization,
+          weather: weather,
+          usage: usage,
+        );
+        // Cheap reject before building the ID key.
+        if (best.length == limit && score < best.last.$1) return;
+        final key = _keyOf(garments);
+        if (best.length == limit && !beats(score, key, best.last)) return;
+        var index = best.length;
+        while (index > 0 && beats(score, key, best[index - 1])) {
+          index--;
+        }
+        best.insert(index, (score, key, garments));
+        if (best.length > limit) best.removeLast();
+      },
     );
+    return List<SuggestedOutfit>.unmodifiable([
+      for (final (score, key, garments) in best)
+        _build(garments, key, score,
+            personalization: personalization, weather: weather, usage: usage),
+    ]);
   }
 
   /// Every valid, unique combination of the owner's clean garments, scored
   /// but not limited (top + bottom + shoes, or dress + shoes, with an
-  /// optional layer). [recommend] takes the best [defaultLimit] of these.
+  /// optional layer). [recommend] returns the best [defaultLimit] of these.
   List<SuggestedOutfit> buildAll({
     required String ownerId,
     required Iterable<ClothingItem> wardrobe,
@@ -59,12 +89,102 @@ class OutfitRecommendationService {
     WeatherContext? weather,
     WearUsageContext? usage,
   }) {
-    final allowed = _laundry.eligibleForOutfits(wardrobe)
+    final suggestions = <SuggestedOutfit>[];
+    _enumerate(
+      ownerId: ownerId,
+      wardrobe: wardrobe,
+      season: season,
+      occasion: occasion,
+      personalization: personalization,
+      weather: weather,
+      usage: usage,
+      visit: (garments) {
+        final score = _score(
+          garments,
+          season: season,
+          occasion: occasion,
+          personalization: personalization,
+          weather: weather,
+          usage: usage,
+        );
+        suggestions.add(_build(garments, _keyOf(garments), score,
+            personalization: personalization, weather: weather, usage: usage));
+      },
+    );
+    return suggestions;
+  }
+
+  static String _keyOf(List<ClothingItem> garments) =>
+      (garments.map((item) => item.id).toList()..sort()).join('|');
+
+  SuggestedOutfit _build(
+    List<ClothingItem> garments,
+    String key,
+    int score, {
+    required OutfitPersonalization personalization,
+    WeatherContext? weather,
+    WearUsageContext? usage,
+  }) {
+    final weatherScore = weather == null
+        ? WeatherScore.neutral
+        : _weatherScoring.score(garments, weather);
+    final usageScore = usage == null
+        ? UsageScore.neutral
+        : _usageScoring.score(garments, usage);
+    final reasons = <String>['Dolabındaki temiz kıyafetlerden'];
+    if (garments.any((item) => item.isFavorite)) {
+      reasons.add('Favori parçan kullanıldı');
+    }
+    if (_neutralOrMatching(garments)) {
+      reasons.add('Uyumlu veya nötr renkler');
+    }
+    if (personalization.styleBonus(garments) > 0) {
+      reasons.add('Tarz tercihlerinle uyumlu');
+    }
+    if (personalization.colorBonus(garments) > 0) {
+      reasons.add('Sevdiğin renkler');
+    }
+    // Weather reasons only for signals the scoring actually found.
+    for (final signal in WeatherSignal.values) {
+      if (weatherScore.signals.contains(signal)) reasons.add(signal.reason);
+    }
+    // Usage reasons only for signals backed by the wear history.
+    for (final signal in UsageSignal.values) {
+      if (usageScore.signals.contains(signal)) reasons.add(signal.reason);
+    }
+    return SuggestedOutfit(
+      id: key,
+      items: List<ClothingItem>.unmodifiable(garments),
+      score: score,
+      reasons: List<String>.unmodifiable(reasons),
+      weatherScore: weatherScore.points,
+      weatherSignals: weatherScore.signals,
+      usageScore: usageScore.points,
+    );
+  }
+
+  /// Calls [visit] once per valid, unique combination.
+  void _enumerate({
+    required String ownerId,
+    required Iterable<ClothingItem> wardrobe,
+    required void Function(List<ClothingItem> garments) visit,
+    ClothingSeason? season,
+    ClothingOccasion? occasion,
+    required OutfitPersonalization personalization,
+    WeatherContext? weather,
+    WearUsageContext? usage,
+  }) {
+    final allowed = _laundry
+        .eligibleForOutfits(wardrobe)
         .where((item) => item.ownerId == ownerId)
-        .where((item) => season == null ||
-            item.seasons.isEmpty || item.seasons.contains(season))
-        .where((item) => occasion == null ||
-            item.occasions.isEmpty || item.occasions.contains(occasion))
+        .where((item) =>
+            season == null ||
+            item.seasons.isEmpty ||
+            item.seasons.contains(season))
+        .where((item) =>
+            occasion == null ||
+            item.occasions.isEmpty ||
+            item.occasions.contains(occasion))
         .toList()
       ..sort((a, b) => a.id.compareTo(b.id));
 
@@ -82,60 +202,18 @@ class OutfitRecommendationService {
     final shoes = category(ClothingCategory.shoes);
     final outerwear = category(ClothingCategory.outerwear);
 
-    final suggestions = <SuggestedOutfit>[];
+    // Categories are disjoint and IDs unique, so every combination below is
+    // distinct; the set is a safety net for that invariant.
     final usedIds = <String>{};
-
-    void addOutfit(List<ClothingItem> garments) {
-      if (garments.map((item) => item.id).toSet().length != garments.length) {
-        return;
+    final checkUnique = items.length < 64;
+    void add(List<ClothingItem> garments) {
+      if (checkUnique) {
+        if (garments.map((item) => item.id).toSet().length != garments.length) {
+          return;
+        }
+        if (!usedIds.add(_keyOf(garments))) return;
       }
-      final ids = garments.map((item) => item.id).toList()..sort();
-      final key = ids.join('|');
-      if (!usedIds.add(key)) return;
-      final weatherScore = weather == null
-          ? WeatherScore.neutral
-          : _weatherScoring.score(garments, weather);
-      final usageScore = usage == null
-          ? UsageScore.neutral
-          : _usageScoring.score(garments, usage);
-      final score = _score(
-        garments,
-        season: season,
-        occasion: occasion,
-        personalization: personalization,
-        weather: weather,
-        usage: usage,
-      );
-      final reasons = <String>['Dolabındaki temiz kıyafetlerden'];
-      if (garments.any((item) => item.isFavorite)) {
-        reasons.add('Favori parçan kullanıldı');
-      }
-      if (_neutralOrMatching(garments)) {
-        reasons.add('Uyumlu veya nötr renkler');
-      }
-      if (personalization.styleBonus(garments) > 0) {
-        reasons.add('Tarz tercihlerinle uyumlu');
-      }
-      if (personalization.colorBonus(garments) > 0) {
-        reasons.add('Sevdiğin renkler');
-      }
-      // Weather reasons only for signals the scoring actually found.
-      for (final signal in WeatherSignal.values) {
-        if (weatherScore.signals.contains(signal)) reasons.add(signal.reason);
-      }
-      // Usage reasons only for signals backed by the wear history.
-      for (final signal in UsageSignal.values) {
-        if (usageScore.signals.contains(signal)) reasons.add(signal.reason);
-      }
-      suggestions.add(SuggestedOutfit(
-        id: key,
-        items: List<ClothingItem>.unmodifiable(garments),
-        score: score,
-        reasons: List<String>.unmodifiable(reasons),
-        weatherScore: weatherScore.points,
-        weatherSignals: weatherScore.signals,
-        usageScore: usageScore.points,
-      ));
+      visit(garments);
     }
 
     // For a cold season filter, or weather that calls for a layer (cold,
@@ -144,8 +222,8 @@ class OutfitRecommendationService {
     final weatherWantsLayer =
         weather != null && _weatherScoring.needsOuterwear(weather);
     ClothingItem? layerFor(List<ClothingItem> base) {
-      final seasonalLayer = season == ClothingSeason.winter ||
-          season == ClothingSeason.autumn;
+      final seasonalLayer =
+          season == ClothingSeason.winter || season == ClothingSeason.autumn;
       if (!seasonalLayer && !weatherWantsLayer) return null;
       if (outerwear.isEmpty) return null;
       int scoreWith(List<ClothingItem> garments) => _score(
@@ -156,16 +234,20 @@ class OutfitRecommendationService {
             weather: weather,
             usage: usage,
           );
-      final ranked = [...outerwear]..sort((a, b) {
-          final compare =
-              scoreWith([...base, b]).compareTo(scoreWith([...base, a]));
-          return compare == 0 ? a.id.compareTo(b.id) : compare;
-        });
-      final best = ranked.first;
-      // A weather-only layer is added only when it actually helps.
-      if (!seasonalLayer && scoreWith([...base, best]) < scoreWith(base)) {
-        return null;
+      // Best layer: highest score, ties by ID (each candidate scored once).
+      ClothingItem? best;
+      var bestScore = 0;
+      for (final layer in outerwear) {
+        final score = scoreWith([...base, layer]);
+        if (best == null ||
+            score > bestScore ||
+            (score == bestScore && layer.id.compareTo(best.id) < 0)) {
+          best = layer;
+          bestScore = score;
+        }
       }
+      // A weather-only layer is added only when it actually helps.
+      if (!seasonalLayer && bestScore < scoreWith(base)) return null;
       return best;
     }
 
@@ -175,7 +257,7 @@ class OutfitRecommendationService {
           final parts = <ClothingItem>[top, bottom, shoe];
           final layer = layerFor(parts);
           if (layer != null) parts.add(layer);
-          addOutfit(parts);
+          add(parts);
         }
       }
     }
@@ -186,11 +268,9 @@ class OutfitRecommendationService {
         final parts = <ClothingItem>[dress, shoe];
         final layer = layerFor(parts);
         if (layer != null) parts.add(layer);
-        addOutfit(parts);
+        add(parts);
       }
     }
-
-    return suggestions;
   }
 
   /// Highest score first; equal scores by ID, so the order is stable.
@@ -246,8 +326,17 @@ class OutfitRecommendationService {
       _weatherScoring.needsOuterwear(weather);
 
   static const _neutralColors = <String>{
-    'siyah', 'beyaz', 'gri', 'bej', 'krem', 'ekru',
-    'lacivert', 'kahverengi', 'antrasit', 'füme', 'taş',
+    'siyah',
+    'beyaz',
+    'gri',
+    'bej',
+    'krem',
+    'ekru',
+    'lacivert',
+    'kahverengi',
+    'antrasit',
+    'füme',
+    'taş',
   };
 
   bool _neutralOrMatching(List<ClothingItem> items) =>

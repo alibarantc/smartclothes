@@ -1064,3 +1064,71 @@ describe('shopping: preferences and budgets', () => {
     await assertSucceeds(deleteDoc(budgetRef(alice(), 'alice', '2026-12')));
   });
 });
+
+// ---------------------------------------------------------------------------
+// Account isolation matrix (Commit #21): every per-user collection the app
+// uses (see lib/**/repositories) is readable and writable only by its owner.
+// ---------------------------------------------------------------------------
+
+const USER_COLLECTIONS = [
+  ['wardrobeItems', 'top1'],
+  ['savedOutfits', 'o-matrix'],
+  ['savedOutfitKeys', 'k-matrix'],
+  ['wearHistory', 'w-matrix'],
+  ['wearKeys', 'wk-matrix'],
+  ['styleBoxWishlist', 'acc-belt'],
+  ['styleBoxFeedback', 'acc-belt'],
+  ['shoppingPreferences', 'default'],
+  ['shoppingBudgets', '2026-12'],
+];
+
+describe('account isolation across all user collections', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      for (const [name, id] of USER_COLLECTIONS) {
+        if (name === 'wardrobeItems') continue; // seeded by the base data
+        await setDoc(doc(db, `users/alice/${name}/${id}`), {
+          ownerId: 'alice',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+  });
+
+  for (const [name, id] of USER_COLLECTIONS) {
+    test(`${name}: only the owner can read`, async () => {
+      await assertSucceeds(getDoc(doc(alice(), `users/alice/${name}/${id}`)));
+      await assertFails(getDoc(doc(bob(), `users/alice/${name}/${id}`)));
+      await assertFails(getDoc(doc(anon(), `users/alice/${name}/${id}`)));
+      await assertFails(getDocs(collection(bob(), `users/alice/${name}`)));
+      await assertFails(getDocs(collection(anon(), `users/alice/${name}`)));
+    });
+
+    test(`${name}: nobody else can write or delete`, async () => {
+      const target = `users/alice/${name}/${id}`;
+      for (const db of [bob(), anon()]) {
+        await assertFails(
+          setDoc(doc(db, target), { ownerId: 'bob', createdAt: now, updatedAt: now }),
+        );
+        await assertFails(updateDoc(doc(db, target), { updatedAt: now + 1 }));
+        await assertFails(deleteDoc(doc(db, target)));
+      }
+      // Bob cannot plant a record that claims to be Alice's in his folder.
+      await assertFails(
+        setDoc(doc(bob(), `users/bob/${name}/${id}`), {
+          ownerId: 'alice', createdAt: now, updatedAt: now,
+        }),
+      );
+    });
+  }
+
+  test('the user root document and unknown collections are closed', async () => {
+    await assertFails(getDoc(doc(alice(), 'users/alice')));
+    await assertFails(setDoc(doc(alice(), 'users/alice'), { a: 1 }));
+    await assertFails(getDocs(collection(alice(), 'users')));
+    await assertFails(setDoc(doc(alice(), 'users/alice/secrets/x'), { a: 1 }));
+    await assertFails(getDocs(collection(alice(), 'users/alice/secrets')));
+  });
+});

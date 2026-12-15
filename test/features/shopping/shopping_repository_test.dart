@@ -167,6 +167,30 @@ void controllerTests() {
       c.dispose();
     });
 
+    test('a purchase retried after it finished is not counted twice',
+        () async {
+      final c = controller();
+      await c.initialize('demo');
+      await c.addTemplate('acc-belt');
+      await c.setMonthlyBudget(100000);
+      final details = PurchaseDetails(
+          purchasedAt: DateTime(2026, 12, 14, 11), actualPriceMinor: 75000);
+      final first = await c.markPurchased('acc-belt', details);
+      final retry = await c.markPurchased('acc-belt', details);
+      expect(retry.id, first.id);
+      expect(c.summary.spentMinor, 75000);
+      await c.loadPurchases();
+      expect(c.purchaseHistory.map((p) => p.id), ['acc-belt']);
+      // A fresh controller (app restart) reads one stored purchase too.
+      final restarted = controller();
+      await restarted.initialize('demo');
+      expect(restarted.summary.spentMinor, 75000);
+      await restarted.loadPurchases();
+      expect(restarted.purchaseHistory, hasLength(1));
+      c.dispose();
+      restarted.dispose();
+    });
+
     test('switching accounts clears the previous user\'s data', () async {
       final c = controller();
       await c.initialize('demo');
