@@ -1,0 +1,118 @@
+# Codemagic: SmartClothes iOS release build → TestFlight
+#
+# Kurulum ve elle yapılması gerekenler: docs/codemagic-ios.md
+#
+# Bu dosyada hiçbir gizli bilgi yoktur. Gerekenler Codemagic arayüzünde tutulur:
+#   - App Store Connect API anahtarı: Team settings → Team integrations →
+#     Developer Portal → Manage keys (anahtar adı aşağıdaki "codemagic").
+#   - İmzalama: Team settings → Code signing identities (Apple Distribution
+#     sertifikası ve App Store provisioning profili).
+#   - "smartclothes_ios" ortam değişkeni grubu:
+#       FIREBASE_ENV_JSON   (Secure) firebase.env.json içeriği
+#       APP_STORE_APPLE_ID  App Store Connect'teki uygulamanın sayısal Apple ID'si
+#
+# Derleme yalnızca elle başlatılır (otomatik tetikleyici yok). Derleme
+# TestFlight'a yüklenir; App Store incelemesine otomatik GÖNDERİLMEZ.
+
+workflows:
+  ios-testflight:
+    name: iOS release → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    integrations:
+      # Team integrations'daki App Store Connect API anahtarının adı.
+      app_store_connect: codemagic
+    environment:
+      # GitHub Actions CI ile aynı Flutter sürümü.
+      flutter: 3.24.0
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.alibarantc.smartclothes
+      groups:
+        - smartclothes_ios
+      vars:
+        BUNDLE_ID: com.alibarantc.smartclothes
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+    scripts:
+      - name: Firebase yapılandırmasını hazırla
+        script: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_ENV_JSON:-}" ]; then
+            echo "HATA: FIREBASE_ENV_JSON tanımlı değil (smartclothes_ios grubu)."
+            echo "Firebase olmadan derlenen uygulama yalnızca demo modunda çalışır;"
+            echo "App Store derlemesi bu yüzden durduruldu. Bkz. docs/codemagic-ios.md"
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_ENV_JSON" > firebase.env.json
+          # Değerleri yazdırmadan yalnızca anahtarları ve bundle kimliğini doğrula.
+          python3 - <<'PY'
+          import json, os, sys
+          data = json.load(open("firebase.env.json"))
+          required = [
+              "FIREBASE_PROJECT_ID", "FIREBASE_MESSAGING_SENDER_ID",
+              "FIREBASE_STORAGE_BUCKET", "FIREBASE_IOS_API_KEY",
+              "FIREBASE_IOS_APP_ID", "FIREBASE_IOS_BUNDLE_ID",
+          ]
+          missing = [k for k in required if not str(data.get(k, "")).strip()]
+          if missing:
+              sys.exit("HATA: eksik Firebase anahtarları: " + ", ".join(missing))
+          if data["FIREBASE_IOS_BUNDLE_ID"] != os.environ["BUNDLE_ID"]:
+              sys.exit("HATA: FIREBASE_IOS_BUNDLE_ID, " + os.environ["BUNDLE_ID"]
+                       + " olmalı (Firebase iOS uygulaması bu kimlikle kaydedilmeli).")
+          print("Firebase iOS yapılandırması tamam.")
+          PY
+
+      - name: Flutter paketleri
+        script: flutter pub get
+
+      - name: Analiz ve testler
+        script: |
+          flutter analyze --fatal-infos
+          flutter test
+
+      - name: İmzalama profillerini projeye uygula
+        script: xcode-project use-profiles
+
+      - name: CocoaPods
+        script: |
+          cd ios
+          pod install --repo-update
+
+      - name: iOS IPA derle
+        script: |
+          set -euo pipefail
+          if [ -z "${APP_STORE_APPLE_ID:-}" ]; then
+            echo "HATA: APP_STORE_APPLE_ID tanımlı değil (smartclothes_ios grubu)."
+            exit 1
+          fi
+          BUILD_NAME=$(grep '^version:' pubspec.yaml | sed -E 's/version:[[:space:]]*//; s/\+.*//')
+          # TestFlight'taki son derleme numarasının bir fazlası; hiç yükleme
+          # yoksa 1. Aynı numara App Store Connect'e iki kez yüklenemez.
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          BUILD_NUMBER=$((LATEST + 1))
+          echo "Sürüm $BUILD_NAME, derleme $BUILD_NUMBER"
+          flutter build ipa --release \
+            --build-name="$BUILD_NAME" \
+            --build-number="$BUILD_NUMBER" \
+            --export-options-plist=/Users/builder/export_options.plist \
+            --dart-define-from-file=firebase.env.json
+
+      - name: Geçici Firebase dosyasını sil
+        script: rm -f firebase.env.json
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+      - $HOME/Library/Developer/Xcode/DerivedData/**/Build/**/*.dSYM
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        # İncelemeye gönderim bilerek kapalı: App Store'a gönderimi
+        # App Store Connect'te elle yap.
+        submit_to_app_store: false
