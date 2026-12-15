@@ -19,7 +19,7 @@ Son güncelleme: 15 Aralık 2026 (Commit #22). Mağaza kuralları resmi belgeler
 
 | Madde | Durum |
 |---|---|
-| Kullanıcıya görünen sürüm `0.1.0` | ✅ `pubspec.yaml`: `version: 0.1.0+1` |
+| Kullanıcıya görünen sürüm | ✅ `pubspec.yaml`: `version: 1.0.0+1` (App Store ilk sürümü için 0.1.0'dan yükseltildi) |
 | Derleme numarası | 🔒 Play Console ve App Store Connect geçmişine erişim yok. Hiç yükleme yapılmadıysa `1` doğru. Önceden yükleme yapıldıysa son yüklenenden büyük olmalı: `--build-number N` veya `pubspec.yaml` içinde `0.1.0+N`. |
 | Sürüm etiketi `v0.1.0` | ⏸ Ayrı yayın onayı bekleniyor |
 
@@ -27,7 +27,7 @@ Son güncelleme: 15 Aralık 2026 (Commit #22). Mağaza kuralları resmi belgeler
 
 | Madde | Android | iOS | Engel |
 |---|---|---|---|
-| Uygulama kimliği | ❌ `com.example.smartclothes` | ❌ `com.example.smartclothes` | Beta + Genel |
+| Uygulama kimliği | ❌ `com.example.smartclothes` | ✅ `com.alibarantc.smartclothes` | Beta + Genel (Android) |
 | Görünen ad | ✅ `SmartClothes` (önceden `smartclothes`) | ✅ `SmartClothes` | — |
 | İkon | ⚠️ Geçici, genel bir halka ikonu | ⚠️ Aynı ikon (1024 px dahil) | Genel |
 | Açılış ekranı | ⚠️ Flutter varsayılanı (düz arka plan) | ⚠️ Flutter varsayılanı (LaunchScreen) | — |

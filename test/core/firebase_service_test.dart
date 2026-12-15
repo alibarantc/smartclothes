@@ -48,7 +48,7 @@ void main() {
       'FIREBASE_ANDROID_APP_ID': '1:123:android:abc',
       'FIREBASE_IOS_API_KEY': 'ios-key',
       'FIREBASE_IOS_APP_ID': '1:123:ios:abc',
-      'FIREBASE_IOS_BUNDLE_ID': 'com.example.smartclothes',
+      'FIREBASE_IOS_BUNDLE_ID': 'com.alibarantc.smartclothes',
     };
 
     test('a complete set gives each platform its own app', () {
@@ -60,7 +60,7 @@ void main() {
       expect(android.storageBucket, 'demo-project.appspot.com');
       final ios = FirebaseConfig.optionsFor(TargetPlatform.iOS, complete)!;
       expect(ios.appId, '1:123:ios:abc');
-      expect(ios.iosBundleId, 'com.example.smartclothes');
+      expect(ios.iosBundleId, 'com.alibarantc.smartclothes');
     });
 
     test('a partial set never starts Firebase and names what is missing', () {

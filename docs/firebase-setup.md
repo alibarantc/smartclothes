@@ -33,10 +33,10 @@
 
 ## 2. Android ve iOS Uygulamalarını Kaydetme
 
-SmartClothes projesinin paket kimliği şu an her iki platformda da `com.example.smartclothes` olarak tanımlıdır.
+SmartClothes'un iOS bundle kimliği `com.alibarantc.smartclothes`, Android paket adı ise şimdilik `com.example.smartclothes`.
 
 > [!WARNING]
-> Google Play `com.example` ile başlayan paket adlarını kabul etmez; App Store için de size ait, Apple Developer hesabında kayıtlı bir bundle kimliği gerekir. Yayından önce kalıcı kimlik seçilip uygulamada değiştirilmeli ve Firebase uygulamaları o kimlikle kaydedilmelidir (bkz. `docs/mvp-release-checklist.md`). Kimlik mağazada yayımlandıktan sonra değiştirilemez.
+> Google Play `com.example` ile başlayan paket adlarını kabul etmez; Android paket adı Play'e yüklemeden önce değiştirilmeli. Yayından önce kalıcı kimlik seçilip uygulamada değiştirilmeli ve Firebase uygulamaları o kimlikle kaydedilmelidir (bkz. `docs/mvp-release-checklist.md`). Kimlik mağazada yayımlandıktan sonra değiştirilemez.
 
 ### Android Yapılandırması
 1. Firebase Console ana sayfasında **Android simgesine** tıklayın.
@@ -50,7 +50,7 @@ SmartClothes projesinin paket kimliği şu an her iki platformda da `com.example
 
 ### iOS Yapılandırması
 1. Firebase Console'da **Uygulama Ekle → iOS** seçin.
-2. **iOS bundle kimliği**: `com.example.smartclothes` girin.
+2. **iOS bundle kimliği**: `com.alibarantc.smartclothes` girin.
 3. `GoogleService-Info.plist` yapılandırma dosyasını indirin.
 4. Dosyayı projenin `ios/Runner/GoogleService-Info.plist` konumuna yerleştirin.
 
