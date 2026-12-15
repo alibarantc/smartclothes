@@ -6,7 +6,7 @@ import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/onboarding/services/preferences_store.dart';
 import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
-import 'package:smartclothes/features/outfits/services/outfit_recommendation_service.dart';
+import 'package:smartclothes/features/outfits/services/recommendation_memo.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository.dart';
 import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_factory.dart';
@@ -46,7 +46,7 @@ class HomeTodayOutfit extends StatefulWidget {
 }
 
 class _HomeTodayOutfitState extends State<HomeTodayOutfit> {
-  static const _engine = OutfitRecommendationService();
+  final _recommendations = RecommendationMemo();
 
   late final WeatherController _weather =
       widget.weatherController ?? WeatherController.instance;
@@ -185,7 +185,7 @@ class _HomeTodayOutfitState extends State<HomeTodayOutfit> {
         onAction: widget.onAddClothes,
       );
     }
-    final List<SuggestedOutfit> results = _engine.recommend(
+    final List<SuggestedOutfit> results = _recommendations.recommend(
       ownerId: owner,
       wardrobe: wardrobe,
       limit: 1,

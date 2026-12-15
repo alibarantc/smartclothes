@@ -178,13 +178,14 @@ erDiagram
 - [ ] **Aşama 8:** UI/UX cila, testler ve MVP sürümü
   - [x] Yerel bildirimler: günlük kombin, çamaşır ve kullanılmayan parça hatırlatmaları ([docs](docs/notifications.md))
   - [x] Tasarım yenilemesi: krem/kömür/zeytin yeşili tema, ortak bileşenler, Ana Sayfa'da günün kombini, fotoğraflı dolap ve kombin kartları, erişilebilirlik testleri ([docs](docs/design-system.md))
+  - [x] Hesap izolasyonu denetimi (Firestore + Storage kural testleri, hesap değişiminde geç gelen sonuçlar) ve ölçümlü performans iyileştirmeleri ([docs](docs/performance-and-account-isolation.md))
   - [ ] Uzaktan (push) bildirimler — kapsam dışı
 
 ---
 
 ## 🚀 Başlarken (Geliştirici Kurulumu)
 
-> Firestore güvenlik kuralı testleri Firebase Emulator üzerinde çalışır: `cd firestore-tests && npm ci && npm test` (Node 20+ ve Java 21 gerekir). Ayrıntılar: [docs/saved-outfits.md](docs/saved-outfits.md).
+> Firestore ve Storage güvenlik kuralı testleri Firebase Emulator üzerinde çalışır: `cd firestore-tests && npm ci && npm test` (Node 20+ ve Java 21 gerekir). Ayrıntılar: [docs/saved-outfits.md](docs/saved-outfits.md).
 
 Projeyi yerel ortamda çalıştırmak için:
 

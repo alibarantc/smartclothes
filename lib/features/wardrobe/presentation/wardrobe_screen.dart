@@ -104,7 +104,16 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     }
   }
 
+  /// Bumped by every reload; an older read that finishes later (for example
+  /// the previous account's, after an account switch) is discarded before it
+  /// touches shared controllers or the list on screen.
+  int _reloadGeneration = 0;
+
+  bool _isCurrentReload(int generation) =>
+      mounted && generation == _reloadGeneration;
+
   Future<void> _reload() async {
+    final generation = ++_reloadGeneration;
     if (mounted) {
       setState(() {
         _loading = true;
@@ -126,6 +135,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       final garments = repo == null || owner == null
           ? <ClothingItem>[]
           : await repo.listItems(owner);
+      if (!_isCurrentReload(generation)) return;
       // Keeps wear checks and usage statistics in step with edits made
       // here (no extra read).
       if (owner != null && widget.repository == null) {
@@ -134,7 +144,6 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
       }
       // Laundry reminders depend on dirty garments (debounced, only when on).
       NotificationController.instance.dataChanged();
-      if (!mounted) return;
       setState(() {
         _ownerId = owner;
         _repository = repo;
@@ -143,7 +152,7 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!_isCurrentReload(generation)) return;
       setState(() {
         _loading = false;
         _error = 'Dolabın yüklenemedi. Tekrar dene.';

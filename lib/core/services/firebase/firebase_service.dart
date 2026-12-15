@@ -46,7 +46,9 @@ class FirebaseService {
       debugPrint('✅ [SmartClothes] Firebase başarıyla başlatıldı.');
     } catch (e) {
       _initialized = false;
-      debugPrint('❌ [SmartClothes] Firebase başlatılırken hata oluştu: $e');
+      // Only the error type: the message can include project configuration.
+      debugPrint(
+          '❌ [SmartClothes] Firebase başlatılırken hata oluştu (${e.runtimeType}).');
     }
   }
 }

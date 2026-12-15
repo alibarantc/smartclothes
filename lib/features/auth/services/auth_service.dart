@@ -81,9 +81,10 @@ class AuthService {
       isDemoMode.value = false;
       return AuthResult.success(credential.user);
     } on FirebaseAuthException catch (e) {
-      return AuthResult.failure(_mapFirebaseErrorToTurkish(e.code, e.message));
+      return AuthResult.failure(_mapFirebaseErrorToTurkish(e.code));
     } catch (e) {
-      return AuthResult.failure('Giriş yapılırken beklenmeyen bir hata oluştu.');
+      return AuthResult.failure(
+          'Giriş yapılırken beklenmeyen bir hata oluştu.');
     }
   }
 
@@ -110,9 +111,10 @@ class AuthService {
       isDemoMode.value = false;
       return AuthResult.success(user);
     } on FirebaseAuthException catch (e) {
-      return AuthResult.failure(_mapFirebaseErrorToTurkish(e.code, e.message));
+      return AuthResult.failure(_mapFirebaseErrorToTurkish(e.code));
     } catch (e) {
-      return AuthResult.failure('Kayıt oluşturulurken beklenmeyen bir hata oluştu.');
+      return AuthResult.failure(
+          'Kayıt oluşturulurken beklenmeyen bir hata oluştu.');
     }
   }
 
@@ -128,7 +130,7 @@ class AuthService {
       await _auth!.sendPasswordResetEmail(email: email.trim());
       return AuthResult.success();
     } on FirebaseAuthException catch (e) {
-      return AuthResult.failure(_mapFirebaseErrorToTurkish(e.code, e.message));
+      return AuthResult.failure(_mapFirebaseErrorToTurkish(e.code));
     } catch (e) {
       return AuthResult.failure('Şifre sıfırlama bağlantısı gönderilemedi.');
     }
@@ -143,7 +145,7 @@ class AuthService {
   }
 
   /// Maps standard Firebase error codes to descriptive Turkish messages.
-  String _mapFirebaseErrorToTurkish(String code, String? defaultMessage) {
+  String _mapFirebaseErrorToTurkish(String code) {
     switch (code) {
       case 'invalid-email':
         return 'Geçersiz bir e-posta adresi girdiniz.';
@@ -165,7 +167,9 @@ class AuthService {
       case 'too-many-requests':
         return 'Çok fazla başarısız deneme yapıldı. Lütfen biraz bekleyin ve tekrar deneyin.';
       default:
-        return defaultMessage ?? 'Bir kimlik doğrulama hatası oluştu ($code).';
+        // Firebase's own text can contain account or project details, so
+        // only the error code is shown.
+        return 'Bir kimlik doğrulama hatası oluştu ($code).';
     }
   }
 }

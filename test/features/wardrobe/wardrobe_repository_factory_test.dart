@@ -8,7 +8,10 @@ void main() {
     final auth = AuthService()..enterDemoMode();
     final repository =
         WardrobeRepositoryFactory.forCurrentSession(authService: auth);
-    expect(repository, isA<LocalWardrobeRepository>());
+    // Reads are shared while in flight; the backend is still on-device.
+    expect(repository, isA<CoalescingWardrobeRepository>());
+    expect((repository as CoalescingWardrobeRepository).inner,
+        isA<LocalWardrobeRepository>());
   });
 
   test('unconfigured unauthenticated session cannot claim cloud persistence', () {

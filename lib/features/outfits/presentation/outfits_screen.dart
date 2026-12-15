@@ -8,6 +8,7 @@ import 'package:smartclothes/features/onboarding/services/preferences_store.dart
 import 'package:smartclothes/features/outfits/models/outfit_personalization.dart';
 import 'package:smartclothes/features/outfits/models/suggested_outfit.dart';
 import 'package:smartclothes/features/outfits/services/outfit_recommendation_service.dart';
+import 'package:smartclothes/features/outfits/services/recommendation_memo.dart';
 import 'package:smartclothes/features/saved_outfits/controllers/saved_outfits_controller.dart';
 import 'package:smartclothes/features/saved_outfits/models/saved_outfit.dart';
 import 'package:smartclothes/features/saved_outfits/presentation/save_outfit_sheet.dart';
@@ -74,6 +75,7 @@ class OutfitsScreen extends StatefulWidget {
 class _OutfitsScreenState extends State<OutfitsScreen>
     with SingleTickerProviderStateMixin {
   static const _engine = OutfitRecommendationService();
+  final _recommendations = RecommendationMemo(_engine);
   List<ClothingItem> _wardrobe = <ClothingItem>[];
   OutfitPersonalization _personalization = const OutfitPersonalization();
   ClothingSeason? _season;
@@ -169,8 +171,17 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     }
   }
 
+  /// Bumped by every reload; a slower, older reload (for example the
+  /// previous account's read finishing after an account switch) must not
+  /// re-initialize shared controllers or overwrite newer results.
+  int _reloadGeneration = 0;
+
+  bool _isCurrentReload(int generation) =>
+      mounted && generation == _reloadGeneration;
+
   Future<void> _reload() async {
     if (!mounted) return;
+    final generation = ++_reloadGeneration;
     setState(() {
       _loading = true;
       _error = null;
@@ -186,6 +197,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
       final garments = owner == null || repository == null
           ? <ClothingItem>[]
           : await repository.listItems(owner);
+      if (!_isCurrentReload(generation)) return;
       // Restores this account's saved weather choice (no request is made if
       // the user never chose one). Runs in the background: recommendations
       // never wait for the network.
@@ -221,7 +233,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
           // Stay with neutral ranking if preference storage is unavailable.
         }
       }
-      if (!mounted) return;
+      if (!_isCurrentReload(generation)) return;
       setState(() {
         // Discard any incorrectly attributed records from legacy storage.
         _wardrobe = garments.where((item) => item.ownerId == owner).toList();
@@ -230,7 +242,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!_isCurrentReload(generation)) return;
       setState(() {
         _loading = false;
         _error = 'Kombinler hazırlanamadı. Yeniden dene.';
@@ -520,7 +532,7 @@ class _OutfitsScreenState extends State<OutfitsScreen>
     final weather = _weather.weatherContext;
     final results = owner == null
         ? <SuggestedOutfit>[]
-        : _engine.recommend(
+        : _recommendations.recommend(
             ownerId: owner,
             wardrobe: _wardrobe,
             season: _season,
