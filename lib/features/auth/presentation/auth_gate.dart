@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:smartclothes/core/navigation/main_navigation_screen.dart';
 import 'package:smartclothes/core/widgets/smart_loading_indicator.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
+import 'package:smartclothes/features/notifications/presentation/notification_session.dart';
 import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
 import 'package:smartclothes/features/onboarding/presentation/onboarding_screen.dart';
 import 'package:smartclothes/features/onboarding/services/preferences_store.dart';
@@ -21,14 +22,18 @@ class AuthGate extends StatelessWidget {
       valueListenable: authService.isDemoMode,
       builder: (context, isDemo, _) {
         if (isDemo) {
-          return const _OnboardingEntry(
-            key: ValueKey('onboarding-demo'),
-            identity: 'demo',
+          return const NotificationSession(
+            ownerId: 'demo',
+            child: _OnboardingEntry(
+              key: ValueKey('onboarding-demo'),
+              identity: 'demo',
+            ),
           );
         }
 
         if (!authService.isFirebaseAvailable) {
-          return const WelcomeScreen();
+          return const NotificationSession(
+              ownerId: null, child: WelcomeScreen());
         }
 
         return StreamBuilder<User?>(
@@ -47,13 +52,18 @@ class AuthGate extends StatelessWidget {
 
             final user = snapshot.data;
             if (user != null) {
-              return _OnboardingEntry(
-                key: ValueKey('onboarding-${user.uid}'),
-                identity: user.uid,
+              return NotificationSession(
+                ownerId: user.uid,
+                child: _OnboardingEntry(
+                  key: ValueKey('onboarding-${user.uid}'),
+                  identity: user.uid,
+                ),
               );
             }
 
-            return const WelcomeScreen();
+            // Signed out: the previous account's reminders are cancelled.
+            return const NotificationSession(
+                ownerId: null, child: WelcomeScreen());
           },
         );
       },

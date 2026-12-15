@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:smartclothes/features/notifications/controllers/notification_controller.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
@@ -11,6 +12,15 @@ import 'package:smartclothes/features/wardrobe/repositories/wardrobe_repository_
 import 'package:smartclothes/features/wardrobe/services/wardrobe_image_store.dart';
 import 'package:smartclothes/features/wear_history/controllers/wear_history_controller.dart';
 
+/// Asks the wardrobe to show one laundry state (e.g. from a notification).
+/// A new [serial] applies it again.
+class LaundryFilterRequest {
+  const LaundryFilterRequest({required this.serial, required this.status});
+
+  final int serial;
+  final LaundryStatus status;
+}
+
 /// The user's wardrobe: view, filter, search, edit and delete owned garments.
 class WardrobeScreen extends StatefulWidget {
   const WardrobeScreen({
@@ -19,7 +29,10 @@ class WardrobeScreen extends StatefulWidget {
     this.repository,
     this.images,
     this.pickPhoto,
+    this.laundryFilterRequest,
   });
+
+  final LaundryFilterRequest? laundryFilterRequest;
 
   /// Optional injected dependencies make UI tests independent of Firebase.
   final String? ownerId;
@@ -48,7 +61,17 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
   void initState() {
     super.initState();
     WearHistoryController.instance.addGarmentListener(_onGarmentsChanged);
+    _applyFilterRequest();
     _reload();
+  }
+
+  void _applyFilterRequest() {
+    final request = widget.laundryFilterRequest;
+    if (request == null) return;
+    // Show exactly that laundry state: other filters are cleared.
+    _laundryFilter = request.status;
+    _selectedCategory = null;
+    _onlyFavorites = false;
   }
 
   @override
@@ -73,6 +96,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         oldWidget.repository != widget.repository ||
         oldWidget.images != widget.images) {
       _reload();
+    }
+    if (widget.laundryFilterRequest?.serial !=
+        oldWidget.laundryFilterRequest?.serial) {
+      setState(_applyFilterRequest);
     }
   }
 
@@ -104,6 +131,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
         WearHistoryController.instance.updateWardrobe(
             owner, garments.where((item) => item.ownerId == owner).toList());
       }
+      // Laundry reminders depend on dirty garments (debounced, only when on).
+      NotificationController.instance.dataChanged();
       if (!mounted) return;
       setState(() {
         _ownerId = owner;
@@ -149,7 +178,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
     );
     if (changed == true && mounted) {
       await _reload();
-      _message(item == null ? 'Kıyafet dolabına eklendi.' : 'Kıyafet güncellendi.');
+      _message(
+          item == null ? 'Kıyafet dolabına eklendi.' : 'Kıyafet güncellendi.');
     }
   }
 
@@ -345,7 +375,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                       if (_items.isNotEmpty) ...[
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0,
+                            AppSpacing.md,
+                            AppSpacing.sm,
+                            AppSpacing.md,
+                            0,
                           ),
                           child: Text(
                             'Temiz: ${_items.where((item) => item.laundryStatus == LaundryStatus.clean).length} · '
@@ -356,7 +389,10 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.md, AppSpacing.sm, AppSpacing.md, 0,
+                            AppSpacing.md,
+                            AppSpacing.sm,
+                            AppSpacing.md,
+                            0,
                           ),
                           child: TextField(
                             key: const ValueKey('wardrobe-search'),
@@ -446,12 +482,15 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                             ? _emptyState()
                             : visible.isEmpty
                                 ? const Center(
-                                    child: Text('Filtrelere uygun kıyafet bulunamadı.'),
+                                    child: Text(
+                                        'Filtrelere uygun kıyafet bulunamadı.'),
                                   )
                                 : ListView.separated(
                                     padding: const EdgeInsets.fromLTRB(
-                                      AppSpacing.md, AppSpacing.xs,
-                                      AppSpacing.md, AppSpacing.huge,
+                                      AppSpacing.md,
+                                      AppSpacing.xs,
+                                      AppSpacing.md,
+                                      AppSpacing.huge,
                                     ),
                                     itemCount: visible.length,
                                     separatorBuilder: (_, __) =>
@@ -459,12 +498,15 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                                     itemBuilder: (context, index) {
                                       final item = visible[index];
                                       return Card(
-                                        key: ValueKey('wardrobe-item-${item.id}'),
+                                        key: ValueKey(
+                                            'wardrobe-item-${item.id}'),
                                         child: ListTile(
-                                          onTap: _busy ? null
+                                          onTap: _busy
+                                              ? null
                                               : () => _openEditor(item),
                                           leading: SizedBox(
-                                            height: 56, width: 56,
+                                            height: 56,
+                                            width: 56,
                                             child: ClipRRect(
                                               borderRadius: AppRadius.roundedSm,
                                               child: ColoredBox(
@@ -485,32 +527,45 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               IconButton(
-                                                key: ValueKey('toggle-laundry-${item.id}'),
-                                                tooltip: item.laundryStatus == LaundryStatus.clean
+                                                key: ValueKey(
+                                                    'toggle-laundry-${item.id}'),
+                                                tooltip: item.laundryStatus ==
+                                                        LaundryStatus.clean
                                                     ? 'Kirli İşaretle'
                                                     : 'Temiz İşaretle',
-                                                onPressed: _busy ? null
-                                                    : () => _toggleLaundryStatus(item),
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                        _toggleLaundryStatus(
+                                                            item),
                                                 icon: Icon(
-                                                  item.laundryStatus == LaundryStatus.clean
-                                                      ? Icons.local_laundry_service_outlined
-                                                      : Icons.check_circle_outline,
-                                                  color: item.laundryStatus == LaundryStatus.dirty
-                                                      ? colors.error : null,
+                                                  item.laundryStatus ==
+                                                          LaundryStatus.clean
+                                                      ? Icons
+                                                          .local_laundry_service_outlined
+                                                      : Icons
+                                                          .check_circle_outline,
+                                                  color: item.laundryStatus ==
+                                                          LaundryStatus.dirty
+                                                      ? colors.error
+                                                      : null,
                                                 ),
                                               ),
                                               IconButton(
                                                 tooltip: item.isFavorite
                                                     ? 'Favorilerden çıkar'
                                                     : 'Favorilere ekle',
-                                                onPressed: _busy ? null
-                                                    : () => _toggleFavorite(item),
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                        _toggleFavorite(item),
                                                 icon: Icon(
                                                   item.isFavorite
                                                       ? Icons.favorite
                                                       : Icons.favorite_border,
                                                   color: item.isFavorite
-                                                      ? colors.primary : null,
+                                                      ? colors.primary
+                                                      : null,
                                                 ),
                                               ),
                                               PopupMenuButton<String>(
@@ -519,7 +574,8 @@ class _WardrobeScreenState extends State<WardrobeScreen> {
                                                 onSelected: (choice) {
                                                   if (choice == 'edit') {
                                                     _openEditor(item);
-                                                  } else if (choice == 'delete') {
+                                                  } else if (choice ==
+                                                      'delete') {
                                                     _deleteItem(item);
                                                   }
                                                 },

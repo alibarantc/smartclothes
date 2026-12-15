@@ -4,6 +4,7 @@ import 'package:smartclothes/core/widgets/smart_button.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/core/widgets/smart_section_header.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
+import 'package:smartclothes/features/notifications/presentation/notification_settings_screen.dart';
 import 'package:smartclothes/features/onboarding/presentation/profile_preferences_panel.dart';
 
 /// Profile screen presenting guest user scaffold, upcoming preference
@@ -41,18 +42,21 @@ class ProfileScreen extends StatelessWidget {
                   final String badgeLabel;
 
                   if (user != null) {
-                    profileTitle = (user.displayName != null && user.displayName!.trim().isNotEmpty)
+                    profileTitle = (user.displayName != null &&
+                            user.displayName!.trim().isNotEmpty)
                         ? user.displayName!
                         : (user.email ?? 'SmartClothes Kullanıcısı');
                     profileSubtitle = user.email ?? 'Firebase Oturumu Aktif';
                     badgeLabel = 'Doğrulandı';
                   } else if (isDemo) {
                     profileTitle = 'Misafir / Demo Modu';
-                    profileSubtitle = 'Demo modundasınız. Bulut senkronizasyonu devre dışı.';
+                    profileSubtitle =
+                        'Demo modundasınız. Bulut senkronizasyonu devre dışı.';
                     badgeLabel = 'Demo';
                   } else {
                     profileTitle = 'Misafir Kullanıcı';
-                    profileSubtitle = 'Hesap oluşturma ve senkronizasyon yakında.';
+                    profileSubtitle =
+                        'Hesap oluşturma ve senkronizasyon yakında.';
                     badgeLabel = 'Çevrimdışı';
                   }
 
@@ -71,7 +75,9 @@ class ProfileScreen extends StatelessWidget {
                             ),
                           ),
                           child: Icon(
-                            user != null ? Icons.person_rounded : Icons.person_outline_rounded,
+                            user != null
+                                ? Icons.person_rounded
+                                : Icons.person_outline_rounded,
                             size: 36,
                             color: colorScheme.primary,
                           ),
@@ -86,7 +92,8 @@ class ProfileScreen extends StatelessWidget {
                                   Expanded(
                                     child: Text(
                                       profileTitle,
-                                      style: theme.textTheme.titleMedium?.copyWith(
+                                      style:
+                                          theme.textTheme.titleMedium?.copyWith(
                                         fontWeight: FontWeight.w700,
                                       ),
                                       maxLines: 1,
@@ -100,12 +107,14 @@ class ProfileScreen extends StatelessWidget {
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: colorScheme.surfaceContainerHighest,
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
                                       borderRadius: AppRadius.roundedSm,
                                     ),
                                     child: Text(
                                       badgeLabel,
-                                      style: theme.textTheme.labelSmall?.copyWith(
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
                                         color: colorScheme.primary,
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -153,11 +162,17 @@ class ProfileScreen extends StatelessWidget {
                       badgeText: 'Otomatik',
                     ),
                     Divider(height: 1, color: colorScheme.outlineVariant),
-                    const _ProfilePlaceholderTile(
+                    _ProfilePlaceholderTile(
+                      key: const ValueKey('profile-notifications'),
                       icon: Icons.notifications_outlined,
                       title: 'Bildirimler',
-                      subtitle: 'Günlük kombin hatırlatması',
-                      badgeText: 'Yakında',
+                      subtitle: 'Kombin, çamaşır ve kullanım hatırlatmaları',
+                      badgeText: 'Ayarla',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const NotificationSettingsScreen(),
+                        ),
+                      ),
                     ),
                     Divider(height: 1, color: colorScheme.outlineVariant),
                     const _ProfilePlaceholderTile(
@@ -198,12 +213,15 @@ class ProfileScreen extends StatelessWidget {
 
 class _ProfilePlaceholderTile extends StatelessWidget {
   const _ProfilePlaceholderTile({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.badgeText,
+    this.onTap,
   });
 
+  final VoidCallback? onTap;
   final IconData icon;
   final String title;
   final String subtitle;
@@ -214,7 +232,7 @@ class _ProfilePlaceholderTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    return Padding(
+    final tile = Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.mdSm,
@@ -274,5 +292,6 @@ class _ProfilePlaceholderTile extends StatelessWidget {
         ],
       ),
     );
+    return onTap == null ? tile : InkWell(onTap: onTap, child: tile);
   }
 }

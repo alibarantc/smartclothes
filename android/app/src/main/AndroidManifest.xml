@@ -4,6 +4,12 @@
     <!-- Approximate, foreground-only location for local weather. No fine or
          background location permission is requested. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- Local reminders (flutter_local_notifications). Android 13+ asks for
+         POST_NOTIFICATIONS at runtime, only when the user turns a reminder
+         on. BOOT_COMPLETED restores scheduled reminders after a restart.
+         No exact-alarm permission: reminders use inexact scheduling. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <application
         android:label="smartclothes"
         android:name="${applicationName}"
@@ -28,6 +34,19 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Android 11+ package visibility: lets url_launcher find a browser
          for the verified HTTPS retailer pages (Stil Kutusu → Mağazalarda Ara). -->
