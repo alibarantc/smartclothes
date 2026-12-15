@@ -33,10 +33,10 @@
 
 ## 2. Android ve iOS Uygulamalarını Kaydetme
 
-SmartClothes projesinin paket kimliği şu an her iki platformda da `com.example.smartclothes` olarak tanımlıdır.
+SmartClothes'un iOS bundle kimliği `com.alibarantc.smartclothes`, Android paket adı ise şimdilik `com.example.smartclothes`.
 
 > [!WARNING]
-> Google Play `com.example` ile başlayan paket adlarını kabul etmez; App Store için de size ait, Apple Developer hesabında kayıtlı bir bundle kimliği gerekir. Yayından önce kalıcı kimlik seçilip uygulamada değiştirilmeli ve Firebase uygulamaları o kimlikle kaydedilmelidir (bkz. `docs/mvp-release-checklist.md`). Kimlik mağazada yayımlandıktan sonra değiştirilemez.
+> Google Play `com.example` ile başlayan paket adlarını kabul etmez; Android paket adı Play'e yüklemeden önce değiştirilmeli. Yayından önce kalıcı kimlik seçilip uygulamada değiştirilmeli ve Firebase uygulamaları o kimlikle kaydedilmelidir (bkz. `docs/mvp-release-checklist.md`). Kimlik mağazada yayımlandıktan sonra değiştirilemez.
 
 ### Android Yapılandırması
 1. Firebase Console ana sayfasında **Android simgesine** tıklayın.
@@ -50,7 +50,7 @@ SmartClothes projesinin paket kimliği şu an her iki platformda da `com.example
 
 ### iOS Yapılandırması
 1. Firebase Console'da **Uygulama Ekle → iOS** seçin.
-2. **iOS bundle kimliği**: `com.example.smartclothes` girin.
+2. **iOS bundle kimliği**: `com.alibarantc.smartclothes` girin.
 3. `GoogleService-Info.plist` yapılandırma dosyasını indirin.
 4. Dosyayı projenin `ios/Runner/GoogleService-Info.plist` konumuna yerleştirin.
 
@@ -109,6 +109,12 @@ flutter run --dart-define-from-file=firebase.env.json
 flutter build appbundle --release --dart-define-from-file=firebase.env.json
 flutter build ipa --release --dart-define-from-file=firebase.env.json
 ```
+
+### iOS notu: `GoogleService-Info.plist`
+
+Bu projede iOS için `GoogleService-Info.plist` dosyası **kullanılmaz ve repoda yoktur**. Firebase, Dart tarafında `Firebase.initializeApp(options: ...)` ile yukarıdaki derleme değerlerinden başlatılır; Auth (e-posta/şifre), Firestore ve Storage bu yolla iOS'ta çalışır, ek URL şeması veya Keychain ayarı gerekmez.
+
+Yapman gereken: Firebase Console'da iOS uygulamasını **`com.alibarantc.smartclothes`** bundle kimliğiyle kaydet, indirilen `GoogleService-Info.plist` içindeki `API_KEY`, `GOOGLE_APP_ID`, `BUNDLE_ID` değerlerini `FIREBASE_IOS_*` anahtarlarına yaz. Plist dosyasını repoya ekleme. Codemagic'te bu değerler `FIREBASE_ENV_JSON` gizli değişkeniyle verilir (bkz. `docs/codemagic-ios.md`).
 
 Bir platformun anahtarlarından biri bile eksikse Firebase hiç başlatılmaz: uygulama demo modunda açılır, giriş ve kayıt ekranları "bulut hesapları bu sürümde yapılandırılmamış" kartını gösterir. Konsola yalnızca eksik anahtarların **adları** yazılır.
 
