@@ -227,6 +227,10 @@ class _ClothingItemEditorScreenState extends State<ClothingItemEditorScreen>
           maxWidth: 1600,
           maxHeight: 1600,
           imageQuality: 85,
+          // Only the picked image is needed. Without full metadata iOS
+          // (PHPicker) does not ask for photo library permission and the
+          // photo's EXIF location is not read.
+          requestFullMetadata: false,
         );
         if (picked == null) return;
         final filename = picked.name.toLowerCase();

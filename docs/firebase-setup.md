@@ -110,6 +110,12 @@ flutter build appbundle --release --dart-define-from-file=firebase.env.json
 flutter build ipa --release --dart-define-from-file=firebase.env.json
 ```
 
+### iOS notu: `GoogleService-Info.plist`
+
+Bu projede iOS için `GoogleService-Info.plist` dosyası **kullanılmaz ve repoda yoktur**. Firebase, Dart tarafında `Firebase.initializeApp(options: ...)` ile yukarıdaki derleme değerlerinden başlatılır; Auth (e-posta/şifre), Firestore ve Storage bu yolla iOS'ta çalışır, ek URL şeması veya Keychain ayarı gerekmez.
+
+Yapman gereken: Firebase Console'da iOS uygulamasını **`com.alibarantc.smartclothes`** bundle kimliğiyle kaydet, indirilen `GoogleService-Info.plist` içindeki `API_KEY`, `GOOGLE_APP_ID`, `BUNDLE_ID` değerlerini `FIREBASE_IOS_*` anahtarlarına yaz. Plist dosyasını repoya ekleme. Codemagic'te bu değerler `FIREBASE_ENV_JSON` gizli değişkeniyle verilir (bkz. `docs/codemagic-ios.md`).
+
 Bir platformun anahtarlarından biri bile eksikse Firebase hiç başlatılmaz: uygulama demo modunda açılır, giriş ve kayıt ekranları "bulut hesapları bu sürümde yapılandırılmamış" kartını gösterir. Konsola yalnızca eksik anahtarların **adları** yazılır.
 
 ---
