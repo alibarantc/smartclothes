@@ -5,6 +5,13 @@
 //   flutter test test/screenshots --dart-define=SHOT_DIR=/tmp/shots \
 //     --dart-define=SHOT_TAG=after
 //
+// App Store sizes (logical size × pixel ratio, with iPhone safe areas):
+//
+//   --dart-define=SHOT_W=402 --dart-define=SHOT_H=874 --dart-define=SHOT_RATIO=3 \
+//   --dart-define=SHOT_IPHONE=true          → 1206 × 2622 (medium display)
+//   --dart-define=SHOT_W=440 --dart-define=SHOT_H=956 --dart-define=SHOT_RATIO=3 \
+//   --dart-define=SHOT_IPHONE=true          → 1320 × 2868 (large display)
+//
 // Not a regression test; it only renders screens for review.
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -35,6 +42,11 @@ import '../features/weather/weather_fakes.dart';
 const shotDir = String.fromEnvironment('SHOT_DIR');
 const shotTag = String.fromEnvironment('SHOT_TAG', defaultValue: 'shot');
 const darkTheme = bool.fromEnvironment('SHOT_DARK');
+const shotWidth = int.fromEnvironment('SHOT_W', defaultValue: 390);
+const shotHeight = int.fromEnvironment('SHOT_H', defaultValue: 844);
+const shotRatio = int.fromEnvironment('SHOT_RATIO', defaultValue: 2);
+// Dynamic Island status bar and home indicator areas.
+const iphoneInsets = bool.fromEnvironment('SHOT_IPHONE');
 
 final _now = DateTime.now();
 
@@ -212,7 +224,7 @@ void main() {
     await tester.runAsync(() async {
       final render =
           boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await render.toImage(pixelRatio: 2);
+      final image = await render.toImage(pixelRatio: shotRatio.toDouble());
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       final out = File('$shotDir/$shotTag-$name.png');
       out.writeAsBytesSync(bytes!.buffer.asUint8List());
@@ -223,8 +235,13 @@ void main() {
   }
 
   Future<void> pumpApp(WidgetTester tester, Widget home) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize =
+        Size(shotWidth.toDouble(), shotHeight.toDouble());
     tester.view.devicePixelRatio = 1;
+    if (iphoneInsets) {
+      tester.view.padding = const FakeViewPadding(top: 62, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: 34);
+    }
     addTearDown(tester.view.reset);
     await tester.pumpWidget(RepaintBoundary(
       key: boundary,
@@ -256,5 +273,26 @@ void main() {
     await tester.runAsync(seed);
     await pumpApp(tester, const StyleBoxScreen(ownerId: 'demo'));
     await capture(tester, '4-style-box');
+  }, skip: !enabled);
+
+  testWidgets('recommendation flow', (tester) async {
+    await tester.runAsync(seed);
+    await pumpApp(tester, const StyleBoxScreen(ownerId: 'demo'));
+    await settle(tester);
+    await tester.tap(find.text('Detayları Gör').first);
+    await settle(tester);
+    await capture(tester, '5-recommendation-detail');
+    final shop = find.byKey(const ValueKey('style-box-detail-shop'));
+    await tester.scrollUntilVisible(shop, 300,
+        scrollable: find
+            .descendant(
+                of: find.byKey(const ValueKey('style-box-detail')),
+                matching: find.byType(Scrollable))
+            .first);
+    await tester.pumpAndSettle();
+    await capture(tester, '6-recommendation-actions');
+    await tester.tap(shop);
+    await settle(tester);
+    await capture(tester, '7-retailers');
   }, skip: !enabled);
 }

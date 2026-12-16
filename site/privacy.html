@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gizlilik Politikası — SmartClothes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header><a href="index.html">SmartClothes</a></header>
+<h1>Gizlilik Politikası</h1>
+<p class="muted">Son güncelleme: 16 Aralık 2026 · Uygulama sürümü 1.0.0</p>
+
+<p>Bu politika, SmartClothes mobil uygulamasının (“Uygulama”) hangi kişisel verileri neden işlediğini, nerede sakladığını ve haklarınızı açıklar. Uygulamayı {{GELISTIRICI_ADI}} geliştirir ve yayınlar; kişisel verileriniz bakımından veri sorumlusu odur. Sorularınız için: <a href="mailto:{{ILETISIM_EPOSTA}}">{{ILETISIM_EPOSTA}}</a>.</p>
+
+<div class="card">
+<strong>Kısaca</strong>
+<ul>
+<li>Reklam, analiz veya izleme (tracking) aracı kullanmıyoruz; verilerinizi satmıyor ve reklam için paylaşmıyoruz.</li>
+<li>Hesapla kullandığınızda dolabınız ve kayıtlarınız Google Firebase üzerinde, yalnızca sizin erişebileceğiniz şekilde saklanır.</li>
+<li>Demo modunda hiçbir veri cihazınızdan çıkmaz.</li>
+<li>Hesabınızı ve tüm verilerinizi uygulamanın içinden istediğiniz an silebilirsiniz.</li>
+</ul>
+</div>
+
+<h2>1. İşlediğimiz veriler</h2>
+<table>
+<tr><th>Veri</th><th>Ne için</th><th>Nerede</th></tr>
+<tr><td>E-posta adresi, adınız, şifre</td><td>Hesap oluşturma ve giriş. Şifreniz bize görünmez; Firebase Authentication tarafından şifrelenmiş olarak tutulur.</td><td>Firebase Authentication</td></tr>
+<tr><td>Kıyafet bilgileri (ad, kategori, renk, mevsim, marka, not, temiz/kirli durumu) ve kıyafet fotoğrafları</td><td>Dolabınızı göstermek ve kombin önermek</td><td>Cloud Firestore, Cloud Storage (hesapla); cihaz (demo)</td></tr>
+<tr><td>Kaydedilen kombinler, “Bugün Giydim” kayıtları ve kullanım istatistikleri</td><td>Kombinleri saklamak, tekrarları azaltmak, kullanım özetleri</td><td>Cloud Firestore (hesapla); cihaz (demo)</td></tr>
+<tr><td>Stil Kutusu ve alışveriş listesi, satın alma kayıtları, aylık bütçe tutarları</td><td>Eksik parça önerileri, liste ve bütçe takibi. Bu bilgileri siz girersiniz; uygulama ödeme almaz.</td><td>Cloud Firestore (hesapla); cihaz (demo)</td></tr>
+<tr><td>Stil ve bütçe tercihleri, bildirim ve hava durumu ayarları</td><td>Önerileri kişiselleştirmek</td><td>Yalnızca cihaz</td></tr>
+<tr><td>Yaklaşık konum (yalnızca izin verirseniz)</td><td>Bulunduğunuz yerin hava durumuna göre kombin önermek</td><td>Aşağıdaki 3. bölüme bakın</td></tr>
+</table>
+<p>Fotoğrafları yalnızca sizin seçtiğiniz görsellerden alırız; galerinizin geri kalanına erişmeyiz ve fotoğrafın içindeki konum (EXIF) bilgisini okumayız. Uygulama kamerayı kullanmaz.</p>
+
+<h2>2. Hukuki dayanak</h2>
+<p>Verilerinizi, istediğiniz hizmeti (hesap, dolap, kombin önerisi) sunabilmek için, yani aramızdaki kullanım ilişkisinin kurulması ve ifası için işleriz. Konum verisi yalnızca açık izninizle ve izin verdiğiniz sürece kullanılır; izni cihaz ayarlarından istediğiniz an geri alabilirsiniz.</p>
+
+<h2>3. Konum ve hava durumu</h2>
+<p>Konum izni verirseniz konumunuz yalnızca uygulama açıkken alınır, arka planda takip edilmez. Koordinatlar iki ondalık basamağa yuvarlanır (yaklaşık 1 km) ve hava durumu tahmini almak için <a href="https://open-meteo.com">Open-Meteo</a>’ya gönderilir. Şehir aradığınızda yazdığınız şehir adı Open-Meteo’nun şehir arama hizmetine gönderilir. Bu isteklerde hesap bilginiz veya kimliğiniz gönderilmez. Konum izni vermeden de şehir seçerek uygulamayı kullanabilirsiniz.</p>
+
+<h2>4. Verilerin paylaşıldığı hizmetler</h2>
+<ul>
+<li><strong>Google Firebase</strong> (Authentication, Cloud Firestore, Cloud Storage): hesabınızı ve verilerinizi saklamak için hizmet sağlayıcımızdır. Veriler Google’ın sunucularında, Türkiye dışında da bulunabilecek veri merkezlerinde saklanabilir. Güvenlik kurallarımız, her kullanıcının yalnızca kendi verisine erişebilmesini sağlar.</li>
+<li><strong>Open-Meteo</strong>: yuvarlanmış koordinat veya şehir adıyla hava durumu ve şehir arama. Hava verisi Open-Meteo.com’dan alınır (CC BY 4.0).</li>
+<li><strong>Mağaza siteleri</strong>: Alışveriş asistanında bir mağazayı seçtiğinizde, o mağazanın kendi arama sayfası tarayıcınızda açılır ve yalnızca arama ifadesi (ör. “siyah deri kemer”) iletilir. Bütçeniz, bedeniniz veya hesap bilginiz mağazaya gönderilmez. Mağaza sitesindeki işlemler o mağazanın gizlilik politikasına tabidir.</li>
+</ul>
+<p>Bunlar dışında verilerinizi üçüncü kişilerle paylaşmayız; yasal bir zorunluluk olursa yalnızca gerektiği ölçüde paylaşılır.</p>
+
+<h2>5. Saklama süresi ve silme</h2>
+<p>Verileriniz siz silene veya hesabınızı silene kadar saklanır. Tek tek kayıtları (kıyafet, kombin, giyim kaydı vb.) uygulamadan silebilirsiniz.</p>
+<p><strong>Hesabınızı silmek için:</strong> Uygulamada <em>Profil → Hesabı Sil</em> adımlarını izleyin. Şifrenizi onayladığınızda kıyafetleriniz ve fotoğraflarınız, kombinleriniz, kullanım geçmişiniz, Stil Kutusu ve alışveriş verileriniz ile hesabınız kalıcı olarak silinir. Uygulamaya erişemiyorsanız <a href="delete-account.html">hesap silme sayfasındaki</a> adımlarla bize yazabilirsiniz.</p>
+
+<h2>6. Bildirimler</h2>
+<p>Hatırlatmalar cihazınızda planlanan yerel bildirimlerdir ve varsayılan olarak kapalıdır. Bildirim içeriği için sunucuya veri gönderilmez.</p>
+
+<h2>7. Güvenlik</h2>
+<p>Uygulama ile Firebase ve Open-Meteo arasındaki bağlantılar HTTPS ile şifrelenir. Hiçbir yöntem mutlak güvenlik sağlamasa da verilerinizi korumak için makul teknik önlemleri alırız.</p>
+
+<h2>8. Çocuklar</h2>
+<p>Uygulama 13 yaşından küçük çocuklara yönelik değildir ve bu yaştaki çocuklardan bilerek kişisel veri toplamayız.</p>
+
+<h2>9. Haklarınız</h2>
+<p>6698 sayılı Kişisel Verilerin Korunması Kanunu’nun 11. maddesi ve yaşadığınız yerde geçerli diğer mevzuat kapsamında; verilerinizin işlenip işlenmediğini öğrenme, bilgi isteme, düzeltilmesini veya silinmesini isteme, işlemeye itiraz etme ve zarara uğramanız hâlinde giderilmesini talep etme haklarına sahipsiniz. Taleplerinizi <a href="mailto:{{ILETISIM_EPOSTA}}">{{ILETISIM_EPOSTA}}</a> adresine iletebilirsiniz; en geç 30 gün içinde yanıt veririz.</p>
+
+<h2>10. Değişiklikler</h2>
+<p>Bu politikayı güncellersek yeni sürümü bu sayfada yayınlar ve “Son güncelleme” tarihini değiştiririz.</p>
+
+<nav><a href="index.html">Destek</a><a href="delete-account.html">Hesap silme</a></nav>
+</main>
+</body>
+</html>
