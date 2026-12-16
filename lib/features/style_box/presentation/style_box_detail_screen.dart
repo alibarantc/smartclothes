@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
+import 'package:smartclothes/features/product_offers/models/product_offer.dart';
+import 'package:smartclothes/features/product_offers/presentation/product_offers_section.dart';
+import 'package:smartclothes/features/product_offers/repositories/product_offer_repository.dart';
 import 'package:smartclothes/features/shopping/controllers/shopping_controller.dart';
 import 'package:smartclothes/features/shopping/presentation/retailer_selection_screen.dart';
 import 'package:smartclothes/features/shopping/services/shopping_link_service.dart';
@@ -24,7 +27,16 @@ class StyleBoxDetailScreen extends StatefulWidget {
     this.wardrobeRepository,
     this.shoppingController,
     this.linkService = const ShoppingLinkService(),
+    this.productOffers,
+    this.productImageBuilder,
   });
+
+  /// Store products for "Bu parçayı bul"; defaults to the session's.
+  final ProductOfferRepository? productOffers;
+
+  /// Replaces network product photos (screenshots and tests).
+  final Widget Function(BuildContext context, ProductOffer offer)?
+      productImageBuilder;
 
   /// Defaults to [ShoppingController.instance].
   final ShoppingController? shoppingController;
@@ -286,6 +298,12 @@ class _StyleBoxDetailScreenState extends State<StyleBoxDetailScreen> {
                     ),
                 ]),
             ],
+            ProductOffersSection(
+              templateId: template.id,
+              repository: widget.productOffers,
+              opener: widget.linkService.opener,
+              imageBuilder: widget.productImageBuilder,
+            ),
             const SizedBox(height: AppSpacing.lg),
             FilledButton.tonalIcon(
               key: const ValueKey('style-box-detail-shop'),
