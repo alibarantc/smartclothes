@@ -12,7 +12,7 @@ Bu metinleri App Store Connect → SmartClothes → **App Store** sekmesinde, T�
 | İkincil kategori | Boş bırakılabilir |
 | Gizlilik Politikası URL'si | `https://alibarantc.github.io/smartclothes/privacy.html` (site yayınlanınca; bkz. aşağı) |
 | Destek URL'si | `https://alibarantc.github.io/smartclothes/` |
-| Telif hakkı | `2026 {{GELISTIRICI_ADI}}` |
+| Telif hakkı | `2026 Ali Baran Yılmaz` |
 
 ## Sürüm 1.0.0
 
@@ -100,7 +100,7 @@ Yeniden üretmek için `test/screenshots/screenshot_capture_test.dart` başında
 
 Sayfalar `site/` klasöründe. Yayınlamadan önce:
 
-1. Üç sayfadaki ve bu dosyadaki `{{GELISTIRICI_ADI}}` ile `{{ILETISIM_EPOSTA}}` yerlerini doldur. Yayın iş akışı, doldurulmamış yer tutucu varsa durur.
+1. Geliştirici adı ve iletişim e-postası sayfalara işlendi (Ali Baran Yılmaz, alibaran71s@gmail.com). Yayın iş akışı, doldurulmamış yer tutucu kalırsa durur.
 2. Gizlilik politikası metnini kendin de oku. Bu metin uygulamanın bugünkü davranışına göre yazıldı, ama hukuki danışmanlık yerine geçmez; özellikle KVKK kapsamındaki yurt dışına veri aktarımı konusunu bir uzmana sordurmak iyi olur.
 3. GitHub'da **Settings → Pages → Source: GitHub Actions** seç, sonra **Actions → Publish site → Run workflow**.
 
