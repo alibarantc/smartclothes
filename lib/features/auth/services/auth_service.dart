@@ -136,6 +136,63 @@ class AuthService {
     }
   }
 
+  /// Permanently deletes the signed-in account (App Store guideline
+  /// 5.1.1(v), Google Play account deletion policy).
+  ///
+  /// Order matters so that nothing is lost by mistake and nothing is left
+  /// behind: the password is checked first (a wrong password changes
+  /// nothing), then [eraseData] removes the user's cloud data, and only then
+  /// the Firebase account is deleted. If erasing fails the account is kept,
+  /// so the user can simply try again.
+  Future<AuthResult> deleteAccount({
+    required String password,
+    required Future<void> Function(String uid) eraseData,
+  }) async {
+    if (!isFirebaseAvailable) return AuthResult.configurationMissing();
+    final user = _auth!.currentUser;
+    final email = user?.email;
+    if (user == null || email == null || email.isEmpty) {
+      return AuthResult.failure(
+          'Hesap silmek için e-posta ile giriş yapmış olmalısın.');
+    }
+
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: password),
+      );
+    } on FirebaseAuthException catch (e) {
+      return AuthResult.failure(e.code == 'wrong-password' ||
+              e.code == 'invalid-credential'
+          ? 'Şifre hatalı. Hesabın silinmedi.'
+          : _mapFirebaseErrorToTurkish(e.code));
+    } catch (_) {
+      return AuthResult.failure('Şifre doğrulanamadı. Hesabın silinmedi.');
+    }
+
+    final uid = user.uid;
+    try {
+      await eraseData(uid);
+    } catch (_) {
+      return AuthResult.failure(
+          'Verilerin silinirken bir sorun oluştu. Hesabın silinmedi; '
+          'bağlantını kontrol edip tekrar dene.');
+    }
+
+    try {
+      await user.delete();
+    } on FirebaseAuthException catch (e) {
+      return AuthResult.failure(
+          'Verilerin silindi ama hesap kapatılamadı '
+          '(${_mapFirebaseErrorToTurkish(e.code)}). Tekrar dene.');
+    } catch (_) {
+      return AuthResult.failure(
+          'Verilerin silindi ama hesap kapatılamadı. Tekrar dene.');
+    }
+
+    isDemoMode.value = false;
+    return AuthResult.success();
+  }
+
   /// Signs out the user and exits demo mode.
   Future<void> signOut() async {
     isDemoMode.value = false;

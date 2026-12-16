@@ -1132,3 +1132,102 @@ describe('account isolation across all user collections', () => {
     await assertFails(getDocs(collection(alice(), 'users/alice/secrets')));
   });
 });
+
+// ---------------------------------------------------------------------------
+// In-app account deletion: the same steps as AccountDataEraser
+// (lib/features/account/services/account_data_eraser.dart), run as the owner
+// against the real rules.
+// ---------------------------------------------------------------------------
+
+async function eraseAccountLikeTheApp(db, uid) {
+  const user = `users/${uid}`;
+  const commit = (paths) => {
+    const batch = writeBatch(db);
+    for (const path of paths) batch.delete(doc(db, path));
+    return batch.commit();
+  };
+  const erasePaired = async (records, keys, keyIdOf) => {
+    const recordDocs = (await getDocs(collection(db, `${user}/${records}`))).docs;
+    const keyIds = new Set(
+      (await getDocs(collection(db, `${user}/${keys}`))).docs.map((d) => d.id),
+    );
+    const groups = [];
+    for (const record of recordDocs) {
+      const group = [`${user}/${records}/${record.id}`];
+      const keyIdValue = keyIdOf(record.data());
+      if (keyIdValue && keyIds.delete(keyIdValue)) {
+        group.push(`${user}/${keys}/${keyIdValue}`);
+      }
+      groups.push(group);
+    }
+    for (const id of keyIds) groups.push([`${user}/${keys}/${id}`]);
+    // Several pair batches at once, like the app (parallelPairs).
+    await Promise.all(groups.map(commit));
+  };
+  await erasePaired('savedOutfits', 'savedOutfitKeys', (d) => `fp-${d.fingerprint}`);
+  await erasePaired('wearHistory', 'wearKeys', (d) => `w-${d.localDate}-${d.fingerprint}`);
+  for (const name of ['styleBoxWishlist', 'styleBoxFeedback', 'shoppingBudgets']) {
+    const docs = (await getDocs(collection(db, `${user}/${name}`))).docs;
+    await commit(docs.map((d) => `${user}/${name}/${d.id}`));
+  }
+  await deleteDoc(doc(db, `${user}/shoppingPreferences/default`));
+  const garments = (await getDocs(collection(db, `${user}/wardrobeItems`))).docs;
+  await commit(garments.map((d) => `${user}/wardrobeItems/${d.id}`));
+}
+
+describe('in-app account deletion', () => {
+  beforeEach(async () => {
+    await seedAliceOutfit('o1', BASE);
+    await seedAliceOutfit('o2', ['top2', 'bottom1', 'shoe1']);
+    const entry = wearEntry('alice', 'w1', BASE);
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      await setDoc(doc(db, 'users/alice/wearHistory/w1'), entry);
+      await setDoc(
+        doc(db, `users/alice/wearKeys/w-${entry.localDate}-${entry.fingerprint}`),
+        { entryId: 'w1' },
+      );
+      // Keys whose record is already gone (e.g. an interrupted earlier run).
+      await setDoc(doc(db, 'users/alice/savedOutfitKeys/fp-gone'), { outfitId: 'gone' });
+      await setDoc(doc(db, 'users/alice/wearKeys/w-2026-01-01-gone'), { entryId: 'gone' });
+      for (const name of ['styleBoxWishlist', 'styleBoxFeedback', 'shoppingBudgets']) {
+        await setDoc(doc(db, `users/alice/${name}/x`), { ownerId: 'alice' });
+      }
+      await setDoc(doc(db, 'users/alice/shoppingPreferences/default'), { ownerId: 'alice' });
+    });
+  });
+
+  async function aliceDocumentCount() {
+    let total = 0;
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore();
+      for (const [name] of USER_COLLECTIONS) {
+        total += (await getDocs(collection(db, `users/alice/${name}`))).size;
+      }
+    });
+    return total;
+  }
+
+  test('the owner can erase every document, the app way', async () => {
+    assert.ok((await aliceDocumentCount()) > 0);
+    await assertSucceeds(eraseAccountLikeTheApp(alice(), 'alice'));
+    assert.equal(await aliceDocumentCount(), 0);
+    // Bob's data is untouched.
+    let bobTopExists = false;
+    await env.withSecurityRulesDisabled(async (context) => {
+      const snap = await getDoc(doc(context.firestore(), 'users/bob/wardrobeItems/bobtop'));
+      bobTopExists = snap.exists();
+    });
+    assert.ok(bobTopExists);
+  });
+
+  test('a paired record cannot be deleted without its key', async () => {
+    await assertFails(deleteDoc(doc(alice(), 'users/alice/savedOutfits/o1')));
+    await assertFails(deleteDoc(doc(alice(), 'users/alice/wearHistory/w1')));
+  });
+
+  test('nobody else can erase the account', async () => {
+    await assertFails(eraseAccountLikeTheApp(bob(), 'alice'));
+    await assertFails(eraseAccountLikeTheApp(anon(), 'alice'));
+  });
+});
