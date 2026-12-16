@@ -27,8 +27,12 @@ import 'package:smartclothes/core/theme/app_typography.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
 import 'package:smartclothes/features/onboarding/models/user_preferences.dart';
 import 'package:smartclothes/features/onboarding/services/preferences_store.dart';
+import 'package:smartclothes/features/product_offers/models/product_offer.dart';
+import 'package:smartclothes/features/product_offers/presentation/product_offers_section.dart';
+import 'package:smartclothes/features/product_offers/repositories/product_offer_repository.dart';
 import 'package:smartclothes/features/saved_outfits/models/saved_outfit.dart';
 import 'package:smartclothes/features/saved_outfits/repositories/local_saved_outfit_repository.dart';
+import 'package:smartclothes/features/shopping/data/retailer_catalog.dart';
 import 'package:smartclothes/features/style_box/presentation/style_box_screen.dart';
 import 'package:smartclothes/features/wardrobe/models/clothing_item.dart';
 import 'package:smartclothes/features/wardrobe/repositories/local_wardrobe_repository.dart';
@@ -295,4 +299,65 @@ void main() {
     await settle(tester);
     await capture(tester, '7-retailers');
   }, skip: !enabled);
+
+  // Preview of "Bu parçayı bul" with fictional products (no real brand,
+  // product or price; drawings from tool/screenshots).
+  testWidgets('product offers', (tester) async {
+    final offers = [
+      for (final (i, store, price) in [
+        (1, 'trendyol', 129990),
+        (2, 'hepsiburada', 184900),
+        (3, 'lc-waikiki', 99999),
+        (4, 'defacto', 89990),
+        (5, 'koton', 149990),
+      ])
+        ProductOffer(
+          id: 'p$i',
+          templateId: 'shoe-black-boots',
+          retailer: retailersById[store]!,
+          brand: 'Örnek Marka $i',
+          title: 'Örnek siyah bot $i',
+          productUrl: Uri.https(retailersById[store]!.officialDomain, '/'),
+          rank: i,
+          priceMinor: price,
+          priceCheckedAt: _now,
+        ),
+    ];
+    ProductOfferRepositoryFactory.debugOverride = () => _Offers(offers);
+    ProductOffersSection.debugImageBuilder = (_, __) =>
+        Image.file(File('$shotDir/garments/boots.png'), fit: BoxFit.cover);
+    addTearDown(() {
+      ProductOfferRepositoryFactory.debugOverride = null;
+      ProductOffersSection.debugImageBuilder = null;
+    });
+    await tester.runAsync(seed);
+    await pumpApp(tester, const StyleBoxScreen(ownerId: 'demo'));
+    await settle(tester);
+    await tester.tap(find.text('Detayları Gör').first);
+    await settle(tester);
+    final section = find.byKey(const ValueKey('product-offers'));
+    await tester.scrollUntilVisible(section, 300,
+        scrollable: find
+            .descendant(
+                of: find.byKey(const ValueKey('style-box-detail')),
+                matching: find.byType(Scrollable))
+            .first);
+    await tester.drag(
+        find
+            .descendant(
+                of: find.byKey(const ValueKey('style-box-detail')),
+                matching: find.byType(Scrollable))
+            .first,
+        const Offset(0, -260));
+    await settle(tester);
+    await capture(tester, '8-product-offers');
+  }, skip: !enabled);
+}
+
+class _Offers implements ProductOfferRepository {
+  _Offers(this.offers);
+  final List<ProductOffer> offers;
+  @override
+  Future<List<ProductOffer>> offersFor(String templateId) async =>
+      offers.where((o) => o.templateId == templateId).toList();
 }

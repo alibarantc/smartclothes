@@ -13,6 +13,7 @@ Bu dosyadaki sürüm numaraları `pubspec.yaml` ile aynıdır (`sürüm+derleme`
 - Codemagic ile iOS release derlemesi ve TestFlight yüklemesi eklendi (`codemagic.yaml`, `docs/codemagic-ios.md`).
 - **Uygulama içinden hesap silme** (Profil → Hesabı Sil): şifreyle onay; kıyafetler, fotoğraflar, kombinler, kullanım geçmişi, Stil Kutusu ve alışveriş verileri, bu cihazdaki tercihler ve hesap kalıcı olarak silinir. İnternet yoksa hiçbir şey silinmez.
 - Profildeki sürüm bilgisi 1.0.0 olarak güncellendi.
+- **"Bu parçayı bul" altyapısı:** Stil Kutusu önerisinde mağazalardaki ürünler (en fazla 5 farklı marka; fotoğraf, fiyat, mağaza). Karta dokununca ürün sayfası açılır. Ürünler Firestore `productOffers` koleksiyonundan okunur; veri girilene kadar bölüm görünmez (`docs/product-offers.md`).
 
 ## [0.1.0] — MVP yayın adayı (beta) — yayımlanmadı
 

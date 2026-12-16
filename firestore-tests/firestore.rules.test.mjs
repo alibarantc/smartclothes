@@ -20,6 +20,10 @@ import {
   getDoc,
   getDocs,
   collection,
+  limit as queryLimit,
+  orderBy,
+  query,
+  where,
   setDoc,
   updateDoc,
   writeBatch,
@@ -1229,5 +1233,57 @@ describe('in-app account deletion', () => {
   test('nobody else can erase the account', async () => {
     await assertFails(eraseAccountLikeTheApp(bob(), 'alice'));
     await assertFails(eraseAccountLikeTheApp(anon(), 'alice'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Store products ("Bu parçayı bul"): read-only for signed-in users.
+// ---------------------------------------------------------------------------
+
+describe('product offers', () => {
+  const offer = {
+    templateId: 'shoes-boots-black',
+    active: true,
+    rank: 1,
+    retailerId: 'trendyol',
+    brand: 'Örnek',
+    title: 'Örnek bot',
+    productUrl: 'https://www.trendyol.com/ornek',
+  };
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'productOffers/o1'), offer);
+    });
+  });
+
+  const appQuery = (db, max) => query(
+    collection(db, 'productOffers'),
+    where('templateId', '==', 'shoes-boots-black'),
+    where('active', '==', true),
+    orderBy('rank'),
+    queryLimit(max),
+  );
+
+  test('signed-in users can read with the app query', async () => {
+    await assertSucceeds(getDoc(doc(alice(), 'productOffers/o1')));
+    await assertSucceeds(getDocs(appQuery(alice(), 20)));
+  });
+
+  test('large or unbounded lists are refused', async () => {
+    await assertFails(getDocs(appQuery(alice(), 21)));
+    await assertFails(getDocs(collection(alice(), 'productOffers')));
+  });
+
+  test('signed-out visitors cannot read', async () => {
+    await assertFails(getDoc(doc(anon(), 'productOffers/o1')));
+    await assertFails(getDocs(appQuery(anon(), 20)));
+  });
+
+  test('nobody can write from the app', async () => {
+    await assertFails(setDoc(doc(alice(), 'productOffers/o2'), offer));
+    await assertFails(updateDoc(doc(alice(), 'productOffers/o1'), { rank: 0 }));
+    await assertFails(deleteDoc(doc(alice(), 'productOffers/o1')));
+    await assertFails(setDoc(doc(anon(), 'productOffers/o3'), offer));
   });
 });
