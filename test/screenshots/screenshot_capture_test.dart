@@ -274,4 +274,25 @@ void main() {
     await pumpApp(tester, const StyleBoxScreen(ownerId: 'demo'));
     await capture(tester, '4-style-box');
   }, skip: !enabled);
+
+  testWidgets('recommendation flow', (tester) async {
+    await tester.runAsync(seed);
+    await pumpApp(tester, const StyleBoxScreen(ownerId: 'demo'));
+    await settle(tester);
+    await tester.tap(find.text('Detayları Gör').first);
+    await settle(tester);
+    await capture(tester, '5-recommendation-detail');
+    final shop = find.byKey(const ValueKey('style-box-detail-shop'));
+    await tester.scrollUntilVisible(shop, 300,
+        scrollable: find
+            .descendant(
+                of: find.byKey(const ValueKey('style-box-detail')),
+                matching: find.byType(Scrollable))
+            .first);
+    await tester.pumpAndSettle();
+    await capture(tester, '6-recommendation-actions');
+    await tester.tap(shop);
+    await settle(tester);
+    await capture(tester, '7-retailers');
+  }, skip: !enabled);
 }
