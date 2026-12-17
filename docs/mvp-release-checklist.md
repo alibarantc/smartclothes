@@ -29,7 +29,7 @@ Son güncelleme: 15 Aralık 2026 (Commit #22). Mağaza kuralları resmi belgeler
 |---|---|---|---|
 | Uygulama kimliği | ✅ `com.alibarantc.smartclothes` | ✅ `com.alibarantc.smartclothes` | — |
 | Görünen ad | ✅ `SmartClothes` (önceden `smartclothes`) | ✅ `SmartClothes` | — |
-| İkon | ⚠️ Geçici, genel bir halka ikonu | ⚠️ Aynı geçici ikon. 1024 px, alfa kanalı kaldırıldı ve tek boyutlu katalog düzeltildi (App Store şartı) | Genel |
+| İkon | ✅ Marka ikonu (geometrik "S"): eski cihazlar için yuvarlatılmış kare, Android 8+ uyarlanabilir ikon, temalı (monokrom) ikon; bildirimler için ayrı beyaz siluet | ✅ Aynı ikon, 1024 px, alfa kanalı yok | — |
 | Açılış ekranı | ⚠️ Flutter varsayılanı (düz arka plan) | ⚠️ Flutter varsayılanı (LaunchScreen) | — |
 | Konum izni | ✅ Yalnızca yaklaşık konum (`ACCESS_COARSE_LOCATION`); arka plan konumu yok | ✅ Yalnızca uygulama açıkken; "her zaman" izni kodu derlemeden çıkarıldı (Podfile) | — |
 | Fotoğraf | ✅ Galeriden seçim; ek depolama izni tanımlı değil | ✅ Fotoğraf arşivi metni; kamera metni eklendi (image_picker mağaza kuralı gereği) | — |

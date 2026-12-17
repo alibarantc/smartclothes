@@ -115,7 +115,8 @@ abstract final class NotificationBootstrap {
       final plugin = FlutterLocalNotificationsPlugin();
       await plugin.initialize(
         const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          android:
+              AndroidInitializationSettings('@drawable/ic_stat_smartclothes'),
           // Ask only when the user switches a reminder on.
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
