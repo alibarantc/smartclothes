@@ -35,7 +35,7 @@ if (flutterVersionName == null) {
 }
 
 android {
-    namespace "com.example.smartclothes"
+    namespace "com.alibarantc.smartclothes"
     // Google Play: new apps and updates must target Android 16 (API 36)
     // since 31 Aug 2026. Flutter 3.24's defaults are 34, so both are set
     // explicitly here.
@@ -59,7 +59,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.example.smartclothes"
+        applicationId "com.alibarantc.smartclothes"
         minSdkVersion 23
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()

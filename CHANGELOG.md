@@ -13,6 +13,8 @@ Bu dosyadaki sürüm numaraları `pubspec.yaml` ile aynıdır (`sürüm+derleme`
 - Codemagic ile iOS release derlemesi ve TestFlight yüklemesi eklendi (`codemagic.yaml`, `docs/codemagic-ios.md`).
 - **Uygulama içinden hesap silme** (Profil → Hesabı Sil): şifreyle onay; kıyafetler, fotoğraflar, kombinler, kullanım geçmişi, Stil Kutusu ve alışveriş verileri, bu cihazdaki tercihler ve hesap kalıcı olarak silinir. İnternet yoksa hiçbir şey silinmez.
 - Profildeki sürüm bilgisi 1.0.0 olarak güncellendi.
+- **Marka ikonu:** Zeytin yeşili geometrik "S". iOS, Android (uyarlanabilir ve temalı ikon) ve web sayfalarında kullanılıyor. Bildirimlerde artık uygulama ikonu yerine Android'in istediği beyaz siluet gösteriliyor. İkonlar `tool/icon/make_app_icon.py` ile üretiliyor.
+- Android uygulama kimliği `com.alibarantc.smartclothes` oldu (iOS ile aynı).
 - **"Bu parçayı bul" altyapısı:** Stil Kutusu önerisinde mağazalardaki ürünler (en fazla 5 farklı marka; fotoğraf, fiyat, mağaza). Karta dokununca ürün sayfası açılır. Ürünler Firestore `productOffers` koleksiyonundan okunur; veri girilene kadar bölüm görünmez (`docs/product-offers.md`).
 
 ## [0.1.0] — MVP yayın adayı (beta) — yayımlanmadı
