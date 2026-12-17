@@ -33,17 +33,14 @@
 
 ## 2. Android ve iOS Uygulamalarını Kaydetme
 
-SmartClothes'un iOS bundle kimliği `com.alibarantc.smartclothes`, Android paket adı ise şimdilik `com.example.smartclothes`.
+SmartClothes'un uygulama kimliği her iki platformda da `com.alibarantc.smartclothes` (iOS bundle kimliği ve Android paket adı).
 
-> [!WARNING]
-> Google Play `com.example` ile başlayan paket adlarını kabul etmez; Android paket adı Play'e yüklemeden önce değiştirilmeli. Yayından önce kalıcı kimlik seçilip uygulamada değiştirilmeli ve Firebase uygulamaları o kimlikle kaydedilmelidir (bkz. `docs/mvp-release-checklist.md`). Kimlik mağazada yayımlandıktan sonra değiştirilemez.
 
 ### Android Yapılandırması
 1. Firebase Console ana sayfasında **Android simgesine** tıklayın.
-2. **Android paket adı**: `com.example.smartclothes` girin.
+2. **Android paket adı**: `com.alibarantc.smartclothes` girin.
 3. Uygulama takma adı (isteğe bağlı): `SmartClothes Android`.
-4. `google-services.json` yapılandırma dosyasını indirin.
-5. Dosyayı projenin `android/app/google-services.json` konumuna yerleştirin.
+4. `google-services.json` dosyasını indirin. Dosyayı projeye **koymayın**; içindeki değerleri `firebase.env.json` dosyasına yazın (bkz. §4).
 
 > [!CAUTION]
 > `google-services.json` dosyası hassas API anahtarları içerir. Bu dosya `.gitignore` listesindedir; **kesinlikle GitHub'a commit etmeyin**.
@@ -51,8 +48,7 @@ SmartClothes'un iOS bundle kimliği `com.alibarantc.smartclothes`, Android paket
 ### iOS Yapılandırması
 1. Firebase Console'da **Uygulama Ekle → iOS** seçin.
 2. **iOS bundle kimliği**: `com.alibarantc.smartclothes` girin.
-3. `GoogleService-Info.plist` yapılandırma dosyasını indirin.
-4. Dosyayı projenin `ios/Runner/GoogleService-Info.plist` konumuna yerleştirin.
+3. `GoogleService-Info.plist` dosyasını indirin. Dosyayı projeye **koymayın**; içindeki değerleri `firebase.env.json` dosyasına yazın (bkz. §4).
 
 > [!CAUTION]
 > `GoogleService-Info.plist` dosyası `.gitignore` listesindedir; **kesinlikle GitHub'a commit etmeyin**.

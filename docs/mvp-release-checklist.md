@@ -27,7 +27,7 @@ Son güncelleme: 15 Aralık 2026 (Commit #22). Mağaza kuralları resmi belgeler
 
 | Madde | Android | iOS | Engel |
 |---|---|---|---|
-| Uygulama kimliği | ❌ `com.example.smartclothes` | ✅ `com.alibarantc.smartclothes` | Beta + Genel (Android) |
+| Uygulama kimliği | ✅ `com.alibarantc.smartclothes` | ✅ `com.alibarantc.smartclothes` | — |
 | Görünen ad | ✅ `SmartClothes` (önceden `smartclothes`) | ✅ `SmartClothes` | — |
 | İkon | ⚠️ Geçici, genel bir halka ikonu | ⚠️ Aynı geçici ikon. 1024 px, alfa kanalı kaldırıldı ve tek boyutlu katalog düzeltildi (App Store şartı) | Genel |
 | Açılış ekranı | ⚠️ Flutter varsayılanı (düz arka plan) | ⚠️ Flutter varsayılanı (LaunchScreen) | — |
@@ -112,7 +112,7 @@ Kimlik mağazada yayımlandıktan sonra değiştirilemez. Bu yüzden seçimi gel
 | Gereklilik | Kaynak | Durum | Beta | Genel |
 |---|---|---|---|---|
 | Play: yeni uygulamalar 31 Ağustos 2026'dan beri API 36'yı hedeflemeli | [Play Console Yardım](https://support.google.com/googleplay/android-developer/answer/11926878) | ⚠️ 36 yapıldı; cihazda denenmedi | Engel | Engel |
-| Play: `com.example` paket adı kabul edilmez; kalıcı kimlik gerekir | Play Console | ❌ | Engel | Engel |
+| Play: `com.example` paket adı kabul edilmez; kalıcı kimlik gerekir | Play Console | ✅ `com.alibarantc.smartclothes` | — | — |
 | Play: uygulamada hesap açılabiliyorsa uygulama içinden **ve** web bağlantısıyla hesap/veri silme talebi; Data safety formunda beyan | [Hesap silme gereklilikleri](https://support.google.com/googleplay/android-developer/answer/13327111) | ✅ Uygulama içi silme var (Profil → Hesabı Sil). ⚠️ Web silme sayfası hazır (`site/delete-account.html`), yayınlanmadı | ❓ | Engel (web bağlantısı) |
 | Play: gizlilik politikası URL'si ve Data safety formu (e-posta, fotoğraf, yaklaşık konum) | Play Console → Uygulama içeriği | ⚠️ Metin hazır (`site/privacy.html`); yer tutucular doldurulup yayınlanmalı (`docs/app-store-listing.md`) | ❓ | Engel |
 | Play: 13 Kasım 2023'ten sonra açılmış **kişisel** geliştirici hesabında üretime geçmeden önce en az 12 testçiyle 14 gün kesintisiz kapalı test | [Test gereklilikleri](https://support.google.com/googleplay/android-developer/answer/14151465) | 🔒 Hesap türü bilinmiyor | — | Engel (kişisel hesapsa) |

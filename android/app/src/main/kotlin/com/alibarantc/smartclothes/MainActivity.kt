@@ -1,4 +1,4 @@
-package com.example.smartclothes
+package com.alibarantc.smartclothes
 
 import io.flutter.embedding.android.FlutterActivity
 
