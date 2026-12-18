@@ -1,0 +1,96 @@
+name: Release APK
+
+# Builds an installable Android APK and publishes it as a GitHub Release,
+# so the final project report can link to a download.
+#
+# Runs when this workflow changes on main, when a v* tag is pushed, or by
+# hand from the Actions tab ("Run workflow").
+#
+# Firebase: if the repository secret FIREBASE_ENV_JSON holds the contents
+# of firebase.env.json, the APK signs in with real accounts. Without it the
+# APK still works fully in demo mode (data stays on the phone).
+#
+# Signing: without android/key.properties the release build is signed with
+# the debug key (see android/app/build.gradle). It installs on any phone
+# with "install unknown apps" allowed, but cannot be uploaded to Google Play.
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ '.github/workflows/release-apk.yml' ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    name: Build and publish release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Prepare Firebase configuration (optional)
+        id: firebase
+        env:
+          FIREBASE_ENV_JSON: ${{ secrets.FIREBASE_ENV_JSON }}
+        run: |
+          if [ -n "${FIREBASE_ENV_JSON}" ]; then
+            printf '%s' "$FIREBASE_ENV_JSON" > firebase.env.json
+            echo "args=--dart-define-from-file=firebase.env.json" >> "$GITHUB_OUTPUT"
+            echo "mode=Firebase hesapları açık" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=" >> "$GITHUB_OUTPUT"
+            echo "mode=Demo modu (veriler telefonda saklanır)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read app version
+        id: version
+        run: |
+          version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release APK
+        run: flutter build apk --release ${{ steps.firebase.outputs.args }}
+
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk SmartClothes-${{ steps.version.outputs.tag }}.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: SmartClothes ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: SmartClothes-${{ steps.version.outputs.tag }}.apk
+          body: |
+            SmartClothes Android APK.
+
+            Kurulum: APK dosyasını telefona indirip açın. Android "bilinmeyen
+            kaynaklardan yükleme" izni isterse izin verin.
+
+            Derleme: ${{ steps.firebase.outputs.mode }}.
