@@ -37,6 +37,7 @@ workflows:
     cache:
       cache_paths:
         - $HOME/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
     scripts:
       - name: Firebase yapılandırmasını hazırla
         script: |
