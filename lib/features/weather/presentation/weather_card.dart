@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:smartclothes/features/weather/services/weather_gateway.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/core/widgets/smart_card.dart';
 import 'package:smartclothes/features/auth/services/auth_service.dart';
@@ -495,7 +496,9 @@ class _WeatherDetails extends StatelessWidget {
               ?.copyWith(color: colors.onSurfaceVariant),
         ),
         Text(
-          'Hava verisi: Open-Meteo.com (CC BY 4.0)',
+          useWeatherGateway
+              ? 'Hava verisi: WeatherAPI.com'
+              : 'Hava verisi: Open-Meteo.com (CC BY 4.0)',
           style: theme.textTheme.labelSmall
               ?.copyWith(color: colors.onSurfaceVariant),
         ),

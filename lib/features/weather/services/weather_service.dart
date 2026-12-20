@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:smartclothes/features/weather/services/weather_gateway.dart';
 import 'package:smartclothes/features/weather/models/weather_model.dart';
 
 enum WeatherErrorType {
@@ -106,7 +107,10 @@ class OpenMeteoWeatherService implements WeatherService {
     final uri = buildUri(latitude: latitude, longitude: longitude);
     final http.Response response;
     try {
-      response = await _client.get(uri).timeout(timeout);
+      response = await requestWeather(_client, uri, {
+        'latitude': double.parse(latitude.toStringAsFixed(2)),
+        'longitude': double.parse(longitude.toStringAsFixed(2)),
+      }).timeout(timeout);
     } on TimeoutException {
       throw const WeatherException(WeatherErrorType.timeout);
     } catch (_) {

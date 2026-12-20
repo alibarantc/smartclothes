@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:smartclothes/features/weather/services/weather_gateway.dart';
 import 'package:smartclothes/core/constants/app_constants.dart';
 import 'package:smartclothes/features/weather/models/weather_location.dart';
 import 'package:smartclothes/features/weather/services/geocoding_service.dart';
@@ -208,7 +209,9 @@ class _CitySearchSheetState extends State<CitySearchSheet> {
             ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Şehir araması: Open-Meteo Geocoding API',
+            useWeatherGateway
+                ? 'Şehir araması: WeatherAPI.com'
+                : 'Şehir araması: Open-Meteo Geocoding API',
             style: theme.textTheme.labelSmall,
             textAlign: TextAlign.center,
           ),
