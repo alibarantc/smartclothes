@@ -8,7 +8,7 @@
 #   - İmzalama: Team settings → Code signing identities (Apple Distribution
 #     sertifikası ve App Store provisioning profili).
 #   - "smartclothes_ios" ortam değişkeni grubu:
-#       FIREBASE_ENV_JSON   (Secure) firebase.env.json içeriği
+#       SMARTCLOTHES_IOS_CONFIG   (Secure) firebase.env.json içeriği
 #       APP_STORE_APPLE_ID  App Store Connect'teki uygulamanın sayısal Apple ID'si
 #
 # Derleme yalnızca elle başlatılır (otomatik tetikleyici yok). Derleme
@@ -37,34 +37,18 @@ workflows:
     cache:
       cache_paths:
         - $HOME/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
     scripts:
       - name: Firebase yapılandırmasını hazırla
         script: |
           set -euo pipefail
-          if [ -z "${FIREBASE_ENV_JSON:-}" ]; then
-            echo "HATA: FIREBASE_ENV_JSON tanımlı değil (smartclothes_ios grubu)."
+          if [ -z "${SMARTCLOTHES_IOS_CONFIG:-}" ]; then
+            echo "HATA: SMARTCLOTHES_IOS_CONFIG tanımlı değil (smartclothes_ios grubu)."
             echo "Firebase olmadan derlenen uygulama yalnızca demo modunda çalışır;"
             echo "App Store derlemesi bu yüzden durduruldu. Bkz. docs/codemagic-ios.md"
             exit 1
           fi
-          printf '%s' "$FIREBASE_ENV_JSON" > firebase.env.json
-          # Değerleri yazdırmadan yalnızca anahtarları ve bundle kimliğini doğrula.
-          python3 - <<'PY'
-          import json, os, sys
-          data = json.load(open("firebase.env.json"))
-          required = [
-              "FIREBASE_PROJECT_ID", "FIREBASE_MESSAGING_SENDER_ID",
-              "FIREBASE_STORAGE_BUCKET", "FIREBASE_IOS_API_KEY",
-              "FIREBASE_IOS_APP_ID", "FIREBASE_IOS_BUNDLE_ID",
-          ]
-          missing = [k for k in required if not str(data.get(k, "")).strip()]
-          if missing:
-              sys.exit("HATA: eksik Firebase anahtarları: " + ", ".join(missing))
-          if data["FIREBASE_IOS_BUNDLE_ID"] != os.environ["BUNDLE_ID"]:
-              sys.exit("HATA: FIREBASE_IOS_BUNDLE_ID, " + os.environ["BUNDLE_ID"]
-                       + " olmalı (Firebase iOS uygulaması bu kimlikle kaydedilmeli).")
-          print("Firebase iOS yapılandırması tamam.")
-          PY
+          python3 tool/prepare_firebase_ios.py
 
       - name: Flutter paketleri
         script: flutter pub get
