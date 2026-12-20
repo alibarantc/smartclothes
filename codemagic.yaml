@@ -47,24 +47,7 @@ workflows:
             echo "App Store derlemesi bu yüzden durduruldu. Bkz. docs/codemagic-ios.md"
             exit 1
           fi
-          printf '%s' "$FIREBASE_ENV_JSON" > firebase.env.json
-          # Değerleri yazdırmadan yalnızca anahtarları ve bundle kimliğini doğrula.
-          python3 - <<'PY'
-          import json, os, sys
-          data = json.load(open("firebase.env.json"))
-          required = [
-              "FIREBASE_PROJECT_ID", "FIREBASE_MESSAGING_SENDER_ID",
-              "FIREBASE_STORAGE_BUCKET", "FIREBASE_IOS_API_KEY",
-              "FIREBASE_IOS_APP_ID", "FIREBASE_IOS_BUNDLE_ID",
-          ]
-          missing = [k for k in required if not str(data.get(k, "")).strip()]
-          if missing:
-              sys.exit("HATA: eksik Firebase anahtarları: " + ", ".join(missing))
-          if data["FIREBASE_IOS_BUNDLE_ID"] != os.environ["BUNDLE_ID"]:
-              sys.exit("HATA: FIREBASE_IOS_BUNDLE_ID, " + os.environ["BUNDLE_ID"]
-                       + " olmalı (Firebase iOS uygulaması bu kimlikle kaydedilmeli).")
-          print("Firebase iOS yapılandırması tamam.")
-          PY
+          python3 tool/prepare_firebase_ios.py
 
       - name: Flutter paketleri
         script: flutter pub get
