@@ -45,7 +45,7 @@ Repoda gizli bilgi yok: API anahtarı, sertifika, profil ve Firebase değerleri 
    - **iOS certificates → Generate certificate → Apple Distribution**. Codemagic sertifikayı API anahtarıyla oluşturur ve saklar. Elinde zaten bir `.p12` varsa onu şifresiyle yükleyebilirsin.
    - **iOS provisioning profiles → Fetch profiles**. `com.alibarantc.smartclothes` için bir *App Store* profili yoksa Apple Developer → Profiles → + → *App Store Connect* ile oluştur (bu sertifikayı seç), sonra tekrar *Fetch* yap.
 4. **Uygulama → Environment variables**: `smartclothes_ios` adında bir grup oluştur:
-   - `FIREBASE_ENV_JSON`: **Secure** işaretli. Değeri `firebase.env.json` dosyasının tüm içeriği (anahtarlar için `firebase.env.example.json`). `FIREBASE_IOS_BUNDLE_ID` mutlaka `com.alibarantc.smartclothes` olmalı.
+   - `SMARTCLOTHES_IOS_CONFIG`: **Secure** işaretli. Değeri `firebase.env.json` dosyasının tüm içeriği (anahtarlar için `firebase.env.example.json`). `FIREBASE_IOS_BUNDLE_ID` mutlaka `com.alibarantc.smartclothes` olmalı.
    - `APP_STORE_APPLE_ID`: 2.2'deki sayısal Apple ID.
 5. **Start new build** → branch'i seç → workflow **iOS release → TestFlight**.
 
@@ -58,7 +58,7 @@ Derleme şunları yapar:
 ## 4. Firebase
 
 1. Firebase Console → Proje ayarları → **iOS uygulaması ekle** → bundle kimliği `com.alibarantc.smartclothes`.
-   - İnen `GoogleService-Info.plist` dosyasını projeye **ekleme**. Yalnızca değerlerini `FIREBASE_ENV_JSON`'a yaz (`docs/firebase-setup.md` §4).
+   - İnen `GoogleService-Info.plist` dosyasını projeye **ekleme**. Yalnızca değerlerini `SMARTCLOTHES_IOS_CONFIG`'a yaz (`docs/firebase-setup.md` §4).
 2. **Authentication → Sign-in method → E-posta/Şifre** etkin olmalı.
 3. Kuralları ve indeksleri dağıt (`docs/firebase-setup.md` §8). Canlı projeye dağıtım ayrı onay gerektirir.
 

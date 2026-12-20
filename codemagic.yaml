@@ -8,7 +8,7 @@
 #   - İmzalama: Team settings → Code signing identities (Apple Distribution
 #     sertifikası ve App Store provisioning profili).
 #   - "smartclothes_ios" ortam değişkeni grubu:
-#       FIREBASE_ENV_JSON   (Secure) firebase.env.json içeriği
+#       SMARTCLOTHES_IOS_CONFIG   (Secure) firebase.env.json içeriği
 #       APP_STORE_APPLE_ID  App Store Connect'teki uygulamanın sayısal Apple ID'si
 #
 # Derleme yalnızca elle başlatılır (otomatik tetikleyici yok). Derleme
@@ -41,8 +41,8 @@ workflows:
       - name: Firebase yapılandırmasını hazırla
         script: |
           set -euo pipefail
-          if [ -z "${FIREBASE_ENV_JSON:-}" ]; then
-            echo "HATA: FIREBASE_ENV_JSON tanımlı değil (smartclothes_ios grubu)."
+          if [ -z "${SMARTCLOTHES_IOS_CONFIG:-}" ]; then
+            echo "HATA: SMARTCLOTHES_IOS_CONFIG tanımlı değil (smartclothes_ios grubu)."
             echo "Firebase olmadan derlenen uygulama yalnızca demo modunda çalışır;"
             echo "App Store derlemesi bu yüzden durduruldu. Bkz. docs/codemagic-ios.md"
             exit 1

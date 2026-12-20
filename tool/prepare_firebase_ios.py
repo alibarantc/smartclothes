@@ -19,7 +19,7 @@ KEYS = {
 def parse(raw):
     for _ in range(4):
         raw = raw.strip().removeprefix("\ufeff").strip()
-        if raw.startswith("FIREBASE_ENV_JSON="):
+        if raw.startswith("SMARTCLOTHES_IOS_CONFIG="):
             raw = raw.partition("=")[2]
             continue
         if raw.startswith("'") and raw.endswith("'"):
@@ -49,7 +49,7 @@ def normalize(raw, bundle):
         if not isinstance(obj, dict):
             raise ValueError()
     except Exception:
-        sys.exit("HATA: FIREBASE_ENV_JSON okunamadı. JSON veya iOS GoogleService-Info.plist içeriğini kullanın.")
+        sys.exit("HATA: SMARTCLOTHES_IOS_CONFIG okunamadı. JSON veya iOS GoogleService-Info.plist içeriğini kullanın.")
     result = {}
     for key, alias in KEYS.items():
         value = obj.get(key, obj.get(alias))
@@ -70,7 +70,7 @@ def normalize(raw, bundle):
 
 
 if __name__ == "__main__":
-    config = normalize(os.environ.get("FIREBASE_ENV_JSON", ""), os.environ["BUNDLE_ID"])
+    config = normalize(os.environ.get("SMARTCLOTHES_IOS_CONFIG", ""), os.environ["BUNDLE_ID"])
     os.umask(0o077)
     Path("firebase.env.json").write_text(json.dumps(config), encoding="utf-8")
     print("Firebase iOS yapılandırması tamam.")
