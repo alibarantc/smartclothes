@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:smartclothes/features/weather/services/weather_gateway.dart';
 import 'package:smartclothes/features/weather/models/weather_location.dart';
 import 'package:smartclothes/features/weather/services/weather_service.dart';
 
@@ -44,9 +45,11 @@ class OpenMeteoGeocodingService implements GeocodingService {
 
     final http.Response response;
     try {
-      response = await _client
-          .get(buildUri(trimmed, count: resultCount))
-          .timeout(timeout);
+      response = await requestWeather(
+        _client,
+        buildUri(trimmed, count: resultCount),
+        {'name': trimmed},
+      ).timeout(timeout);
     } on TimeoutException {
       throw const WeatherException(WeatherErrorType.timeout);
     } catch (_) {
